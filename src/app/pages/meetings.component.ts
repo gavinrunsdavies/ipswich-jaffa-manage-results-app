@@ -2,11 +2,12 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { EventRecord, MeetingRecord, RaceRecord } from '../models';
+import { SearchableOption, SearchableSelectComponent } from '../searchable-select.component';
 import { ApiService, formatDate } from '../services/api.service';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent],
   template: `
     <header>
       <p class="eyebrow">Administration</p>
@@ -20,14 +21,12 @@ import { ApiService, formatDate } from '../services/api.service';
       <div class="panel-heading"><strong>Select event</strong></div>
       <div class="panel-body">
         <label>Event
-          <select name="eventId" [(ngModel)]="eventId" (ngModelChange)="eventChanged()">
-            <option [ngValue]="null">Select an event</option>
-            @for (event of events; track event.id) { <option [ngValue]="event.id">{{ event.name }}</option> }
-          </select>
+          <app-searchable-select name="eventId" [options]="eventOptions"
+            [(ngModel)]="eventId" (ngModelChange)="eventChanged()" [allowEmpty]="true" [emptyValue]="null"
+            emptyLabel="Select an event" placeholder="Type an event name"></app-searchable-select>
         </label>
       </div>
     </section>
-
     @if (eventId) {
       <section class="panel">
         <div class="panel-heading"><strong>Create meeting</strong></div>
@@ -99,6 +98,7 @@ import { ApiService, formatDate } from '../services/api.service';
 })
 export class MeetingsComponent implements OnInit {
   events: EventRecord[] = [];
+  eventOptions: SearchableOption[] = [];
   meetings: MeetingRecord[] = [];
   races: RaceRecord[] = [];
   meetingRaces: RaceRecord[] = [];
@@ -116,7 +116,14 @@ export class MeetingsComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.getEvents().subscribe({ next: events => { this.events = events; this.refresh(); }, error: error => this.showError(error) });
+    this.api.getEvents().subscribe({
+      next: events => {
+        this.events = events;
+        this.eventOptions = events.map(event => ({ value: event.id, label: event.name }));
+        this.refresh();
+      },
+      error: error => this.showError(error)
+    });
   }
 
   eventChanged(): void {

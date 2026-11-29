@@ -3,6 +3,7 @@ import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { concatMap, from, toArray } from 'rxjs';
 import { EventRecord, RaceRecord, CountryRecord } from '../models';
+import { SearchableOption, SearchableSelectComponent } from '../searchable-select.component';
 import { ApiService, formatDate } from '../services/api.service';
 
 interface DistanceOption { id: number; text: string; }
@@ -11,7 +12,7 @@ type RaceField = [string, unknown];
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent],
   template: `
     <header>
       <p class="eyebrow">Administration</p>
@@ -20,17 +21,15 @@ type RaceField = [string, unknown];
     </header>
     @if (error) { <div class="alert error" role="alert">{{ error }}</div> }
     @if (notice) { <div class="alert success" role="status">{{ notice }}</div> }
-
     <section class="panel">
       <div class="panel-heading"><strong>Add or copy a race</strong></div>
       <div class="panel-body">
         <form (ngSubmit)="saveRace()">
           <div class="form-grid">
             <label>Event
-              <select name="eventId" [(ngModel)]="selectedEventId" (ngModelChange)="eventChanged()" required>
-                <option [ngValue]="null">Select an event</option>
-                @for (event of events; track event.id) { <option [ngValue]="event.id">{{ event.name }}</option> }
-              </select>
+              <app-searchable-select name="eventId" [options]="eventOptions"
+                [(ngModel)]="selectedEventId" (ngModelChange)="eventChanged()" [required]="true" [allowEmpty]="true"
+                [emptyValue]="null" emptyLabel="Select an event" placeholder="Type an event name"></app-searchable-select>
             </label>
             <label>Date<input name="date" [(ngModel)]="newRace.date" type="date" required></label>
             <label>Course number<input name="courseNumber" [(ngModel)]="newRace.courseNumber"></label>
@@ -38,23 +37,20 @@ type RaceField = [string, unknown];
             <label>Conditions<input name="conditions" [(ngModel)]="newRace.conditions"></label>
             <label>Venue<input name="venue" [(ngModel)]="newRace.venue"></label>
             <label>Country
-              <select name="countryCode" [(ngModel)]="newRace.countryCode">
-                <option value="">Select a country</option>
-                @for (country of countries; track country.code) { <option [value]="country.code">{{ country.name }}</option> }
-              </select>
+              <app-searchable-select name="countryCode" [options]="countryOptions"
+                [(ngModel)]="newRace.countryCode" [allowEmpty]="true" [emptyValue]="''"
+                emptyLabel="Select a country" placeholder="Type a country"></app-searchable-select>
             </label>
             @if (newRace.countryCode === 'GB') {
               <label>English county
-                <select name="county" [(ngModel)]="newRace.county">
-                  <option value="">Select a county</option>
-                  @for (county of counties; track county) { <option [value]="county">{{ county }}</option> }
-                </select>
+                <app-searchable-select name="county" [options]="countyOptions"
+                  [(ngModel)]="newRace.county" [allowEmpty]="true" [emptyValue]="''"
+                  emptyLabel="Select a county" placeholder="Type a county"></app-searchable-select>
               </label>
               <label>Area
-                <select name="area" [(ngModel)]="newRace.area">
-                  <option value="">Select an area</option>
-                  @for (area of areas; track area) { <option [value]="area">{{ area }}</option> }
-                </select>
+                <app-searchable-select name="area" [options]="areaOptions"
+                  [(ngModel)]="newRace.area" [allowEmpty]="true" [emptyValue]="''"
+                  emptyLabel="Select an area" placeholder="Type an area"></app-searchable-select>
               </label>
             }
             <label>Distance
@@ -91,9 +87,9 @@ type RaceField = [string, unknown];
             <tbody>
               @for (race of races; track race.id) {
                 <tr>
-                  <td><select [name]="'event' + race.id" [(ngModel)]="race.eventId" aria-label="Event">
-                    @for (event of events; track event.id) { <option [ngValue]="event.id">{{ event.name }}</option> }
-                  </select></td>
+                  <td><app-searchable-select [name]="'event' + race.id"
+                    [options]="eventOptions" [(ngModel)]="race.eventId" [ariaLabel]="'Event for race ' + race.id"
+                    placeholder="Type an event"></app-searchable-select></td>
                   <td><input [name]="'description' + race.id" [(ngModel)]="race.description" aria-label="Race description"></td>
                   <td>{{ race.date }}</td>
                   <td>
@@ -103,20 +99,17 @@ type RaceField = [string, unknown];
                   </td>
                   <td><input [name]="'courseNumber' + race.id" [(ngModel)]="race.courseNumber"></td>
                   <td>
-                    <select [name]="'county' + race.id" [(ngModel)]="race.county" aria-label="County">
-                      <option value="">Not set</option>
-                      @for (county of counties; track county) { <option [value]="county">{{ county }}</option> }
-                    </select>
-                    <select [name]="'area' + race.id" [(ngModel)]="race.area" aria-label="Area">
-                      <option value="">Not set</option>
-                      @for (area of areas; track area) { <option [value]="area">{{ area }}</option> }
-                    </select>
+                    <app-searchable-select [name]="'county' + race.id"
+                      [options]="countyOptions" [(ngModel)]="race.county" [ariaLabel]="'County for race ' + race.id"
+                      [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a county"></app-searchable-select>
+                    <app-searchable-select [name]="'area' + race.id"
+                      [options]="areaOptions" [(ngModel)]="race.area" [ariaLabel]="'Area for race ' + race.id"
+                      [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type an area"></app-searchable-select>
                   </td>
                   <td>
-                    <select [name]="'country' + race.id" [(ngModel)]="race.countryCode" aria-label="Country">
-                      <option value="">Not set</option>
-                      @for (country of countries; track country.code) { <option [value]="country.code">{{ country.name }}</option> }
-                    </select>
+                    <app-searchable-select [name]="'country' + race.id"
+                      [options]="countryOptions" [(ngModel)]="race.countryCode" [ariaLabel]="'Country for race ' + race.id"
+                      [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a country"></app-searchable-select>
                   </td>
                   <td>
                     <input [name]="'conditions' + race.id" [(ngModel)]="race.conditions" placeholder="Conditions">
@@ -150,12 +143,13 @@ type RaceField = [string, unknown];
 })
 export class RacesComponent implements OnInit {
   events: EventRecord[] = [];
+  eventOptions: SearchableOption[] = [];
   races: RaceRecord[] = [];
   distances: DistanceOption[] = [];
   courseTypes: CourseTypeOption[] = [];
-  countries: CountryRecord[] = [];
-  counties: string[] = [];
-  areas: string[] = [];
+  countryOptions: SearchableOption[] = [];
+  countyOptions: SearchableOption[] = [];
+  areaOptions: SearchableOption[] = [];
   selectedEventId: number | null = null;
   newRace: Partial<RaceRecord> = {};
   saving = false;
@@ -169,12 +163,25 @@ export class RacesComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.getEvents().subscribe({ next: data => { this.events = data; this.refresh(); }, error: error => this.showError(error) });
+    this.api.getEvents().subscribe({ next: data => {
+      this.events = data;
+      this.eventOptions = data.map(event => ({ value: event.id, label: event.name }));
+      this.refresh();
+    }, error: error => this.showError(error) });
     this.api.getDistances().subscribe({ next: data => { this.distances = data; this.refresh(); }, error: error => this.showError(error) });
     this.api.getCourseTypes().subscribe({ next: data => { this.courseTypes = data; this.refresh(); }, error: error => this.showError(error) });
-    this.api.getLocal<CountryRecord[]>('/data/countryCodes.json').subscribe({ next: data => { this.countries = data; this.refresh(); }, error: error => this.showError(error) });
-    this.api.getLocal<string[]>('/data/englishCounties.json').subscribe({ next: data => { this.counties = data; this.refresh(); }, error: error => this.showError(error) });
-    this.api.getLocal<string[]>('/data/areas.json').subscribe({ next: data => { this.areas = data; this.refresh(); }, error: error => this.showError(error) });
+    this.api.getLocal<CountryRecord[]>('/data/countryCodes.json').subscribe({ next: data => {
+      this.countryOptions = data.map(country => ({ value: country.code, label: country.name }));
+      this.refresh();
+    }, error: error => this.showError(error) });
+    this.api.getLocal<string[]>('/data/englishCounties.json').subscribe({ next: data => {
+      this.countyOptions = data.map(county => ({ value: county, label: county }));
+      this.refresh();
+    }, error: error => this.showError(error) });
+    this.api.getLocal<string[]>('/data/areas.json').subscribe({ next: data => {
+      this.areaOptions = data.map(area => ({ value: area, label: area }));
+      this.refresh();
+    }, error: error => this.showError(error) });
   }
 
   eventChanged(): void {

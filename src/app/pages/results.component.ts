@@ -3,6 +3,7 @@ import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { concatMap, from, tap, toArray } from 'rxjs';
 import { EventRecord, RaceRecord, ResultRecord, RunnerRecord } from '../models';
+import { SearchableOption, SearchableSelectComponent } from '../searchable-select.component';
 import { ApiService, formatDate } from '../services/api.service';
 
 type ImportField = 'Name' | 'Position' | 'Time' | 'Info';
@@ -17,7 +18,7 @@ interface ImportedResult {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent],
   template: `
     <header>
       <p class="eyebrow">Administration</p>
@@ -26,31 +27,27 @@ interface ImportedResult {
     </header>
     @if (error) { <div class="alert error" role="alert">{{ error }}</div> }
     @if (notice) { <div class="alert success" role="status">{{ notice }}</div> }
-
     <details class="panel" open>
       <summary class="panel-heading">Add a result</summary>
       <div class="panel-body">
         <div class="form-grid">
           <label>Event
-            <select name="eventId" [(ngModel)]="eventId" (ngModelChange)="eventChanged()">
-              <option [ngValue]="null">Select an event</option>
-              @for (event of events; track event.id) { <option [ngValue]="event.id">{{ event.name }}</option> }
-            </select>
+            <app-searchable-select name="eventId" [options]="eventOptions"
+              [(ngModel)]="eventId" (ngModelChange)="eventChanged()" [allowEmpty]="true" [emptyValue]="null"
+              emptyLabel="Select an event" placeholder="Type an event name"></app-searchable-select>
           </label>
           <label>Race
-            <select name="raceId" [(ngModel)]="raceId">
-              <option [ngValue]="null">Select a race</option>
-              @for (race of races; track race.id) { <option [ngValue]="race.id">{{ race.date }} {{ race.description }}</option> }
-            </select>
+            <app-searchable-select name="raceId" [options]="raceOptions"
+              [(ngModel)]="raceId" [allowEmpty]="true" [emptyValue]="null"
+              emptyLabel="Select a race" placeholder="Type a race name"></app-searchable-select>
           </label>
         </div>
         @if (selectedRace) {
           <form class="form-grid section-gap" (ngSubmit)="saveResult()">
             <label>Runner
-              <select name="runner" [(ngModel)]="newResult.runnerId" required>
-                <option [ngValue]="null">Select a runner</option>
-                @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-              </select>
+              <app-searchable-select name="runner" [options]="runnerOptions"
+                [(ngModel)]="newResult.runnerId" [required]="true" [allowEmpty]="true" [emptyValue]="null"
+                emptyLabel="Select a runner" placeholder="Type a runner name"></app-searchable-select>
             </label>
             <label>Position<input name="position" [(ngModel)]="newResult.position" type="number" min="0"></label>
             <label>Result<input name="result" [(ngModel)]="newResult.result" [placeholder]="resultPlaceholder" pattern="^((?:(?:(\\d\\d):)?([0-5]\\d):)?([0-5]\\d))|(\\d(\\.\\d)?)$"></label>
@@ -110,10 +107,10 @@ interface ImportedResult {
               <tbody>
                 @for (item of matchedResults; track $index; let i = $index) {
                   <tr [class.row-unmatched]="!item.runnerId">
-                    <td><select [name]="'importRunner' + i" [(ngModel)]="item.runnerId">
-                      <option [ngValue]="0">Unmatched: {{ item.runnerName }}</option>
-                      @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-                    </select></td>
+                    <td><app-searchable-select [name]="'importRunner' + i"
+                      [options]="runnerOptions" [(ngModel)]="item.runnerId" [allowEmpty]="true" [emptyValue]="0"
+                      [emptyLabel]="'Unmatched: ' + item.runnerName" [ariaLabel]="'Runner: ' + item.runnerName"
+                      placeholder="Type a runner name"></app-searchable-select></td>
                     <td><input [name]="'importPosition' + i" [(ngModel)]="item.position" type="number"></td>
                     <td><input [name]="'importResult' + i" [(ngModel)]="item.result"></td>
                     <td><input [name]="'importTeam' + i" [(ngModel)]="item.team" type="number"></td>
@@ -133,10 +130,9 @@ interface ImportedResult {
       <summary class="panel-heading">Search results</summary>
       <div class="panel-body">
         <form class="form-grid" (ngSubmit)="searchResults()">
-          <label>Event<select name="searchEvent" [(ngModel)]="search.eventId">
-            <option [ngValue]="undefined">Any event</option>
-            @for (event of events; track event.id) { <option [ngValue]="event.id">{{ event.name }}</option> }
-          </select></label>
+          <label>Event<app-searchable-select name="searchEvent" [options]="eventOptions"
+            [(ngModel)]="search.eventId" [allowEmpty]="true" [emptyValue]="noEvent" emptyLabel="Any event"
+            placeholder="Type an event name"></app-searchable-select></label>
           <label>From date<input name="fromDate" [(ngModel)]="search.fromDate" type="date"></label>
           <label>To date<input name="toDate" [(ngModel)]="search.toDate" type="date"></label>
           <label>Maximum results<input name="limit" [(ngModel)]="search.numberOfResults" type="number" min="1"></label>
@@ -157,14 +153,15 @@ interface ImportedResult {
             @for (result of filteredResults; track result.id) {
               <tr>
                 <td>
-                  <select [name]="'resultEvent' + result.id" [ngModel]="result.eventId" (ngModelChange)="loadResultRaces(result, $event)">
-                    @for (event of events; track event.id) { <option [ngValue]="event.id">{{ event.name }}</option> }
-                  </select>
+                  <app-searchable-select [name]="'resultEvent' + result.id"
+                    [options]="eventOptions" [ngModel]="result.eventId" (ngModelChange)="loadResultRaces(result, $event)"
+                    [ariaLabel]="'Event for result ' + result.id" placeholder="Type an event"></app-searchable-select>
                 </td>
                 <td>
-                  <select [name]="'resultRace' + result.id" [ngModel]="result.raceId" (focus)="loadResultRaces(result, result.eventId)" (ngModelChange)="updateResultRace(result, $event)">
-                    @for (race of resultRaceChoices[result.id] ?? []; track race.id) { <option [ngValue]="race.id">{{ race.date }} {{ race.description }}</option> }
-                  </select>
+                  <app-searchable-select [name]="'resultRace' + result.id"
+                    [options]="resultRaceOptionsByEvent[result.eventId] ?? []" [ngModel]="result.raceId"
+                    (focusin)="loadResultRaces(result, result.eventId)" (ngModelChange)="updateResultRace(result, $event)"
+                    [ariaLabel]="'Race for result ' + result.id" placeholder="Type a race"></app-searchable-select>
                   <span class="help">{{ raceName(result) }}</span>
                 </td>
                 <td>{{ result.date }}</td>
@@ -188,12 +185,18 @@ export class ResultsComponent implements OnInit {
   readonly Math = Math;
   readonly importFields: ImportField[] = ['Name', 'Position', 'Time', 'Info'];
   events: EventRecord[] = [];
+  eventOptions: SearchableOption[] = [];
   runners: RunnerRecord[] = [];
+  runnerOptions: SearchableOption[] = [];
   races: RaceRecord[] = [];
+  raceOptions: SearchableOption[] = [];
   results: ResultRecord[] = [];
   resultRaceChoices: Record<number, RaceRecord[]> = {};
+  resultRaceOptionsByEvent: Record<number, SearchableOption[]> = {};
+  private resultRacesByEvent: Record<number, RaceRecord[]> = {};
   eventId: number | null = null;
   raceId: number | null = null;
+  readonly noEvent: undefined = undefined;
   newResult: { runnerId: number | null; position?: number; result?: string; team?: number; info?: string } = { runnerId: null };
   resultsFile?: File;
   numberOfHeaderRows = 0;
@@ -239,17 +242,30 @@ export class ResultsComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.getEvents().subscribe({ next: events => { this.events = events; this.refresh(); }, error: error => this.showError(error) });
-    this.api.getRunners().subscribe({ next: runners => { this.runners = runners; this.refresh(); }, error: error => this.showError(error) });
+    this.api.getEvents().subscribe({ next: events => {
+      this.events = events;
+      this.eventOptions = events.map(event => ({ value: event.id, label: event.name }));
+      this.refresh();
+    }, error: error => this.showError(error) });
+    this.api.getRunners().subscribe({ next: runners => {
+      this.runners = runners;
+      this.runnerOptions = runners.map(runner => ({ value: runner.id, label: runner.name }));
+      this.refresh();
+    }, error: error => this.showError(error) });
     this.api.getResults().subscribe({ next: results => { this.results = results; this.refresh(); }, error: error => this.showError(error) });
   }
 
   eventChanged(): void {
     this.raceId = null;
     this.races = [];
+    this.raceOptions = [];
     if (!this.eventId) return;
     this.api.getRaces(this.eventId).subscribe({
-      next: races => { this.races = races; this.refresh(); },
+      next: races => {
+        this.races = races;
+        this.raceOptions = this.toRaceOptions(races);
+        this.refresh();
+      },
       error: error => this.showError(error)
     });
   }
@@ -392,8 +408,16 @@ export class ResultsComponent implements OnInit {
   loadResultRaces(result: ResultRecord, eventId: number): void {
     result.eventId = eventId;
     delete this.resultRaceChoices[result.id];
+    const cachedRaces = this.resultRacesByEvent[eventId];
+    if (cachedRaces) {
+      this.resultRaceChoices[result.id] = cachedRaces;
+      this.refresh();
+      return;
+    }
     this.api.getRaces(eventId).subscribe({
       next: races => {
+        this.resultRacesByEvent[eventId] = races;
+        this.resultRaceOptionsByEvent[eventId] = this.toRaceOptions(races);
         this.resultRaceChoices[result.id] = races;
         this.refresh();
       },
@@ -447,6 +471,13 @@ export class ResultsComponent implements OnInit {
 
   private runnerNameById(id: number): string {
     return this.runners.find(runner => runner.id === id)?.name ?? 'Not set';
+  }
+
+  private toRaceOptions(races: RaceRecord[]): SearchableOption[] {
+    return races.map(race => ({
+      value: race.id,
+      label: `${race.date} ${race.description}`.trim()
+    }));
   }
 
   private resultPayload(item: ImportedResult, imported: boolean): Partial<ResultRecord> {
