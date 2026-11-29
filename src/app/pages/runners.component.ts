@@ -11,7 +11,7 @@ import { ApiService, formatDate } from '../services/api.service';
     <header>
       <p class="eyebrow">Administration</p>
       <h1>Runners</h1>
-      <p class="muted">Add members, update names or current membership, and remove runners without associated results.</p>
+      <p class="muted">Add runners, update names, and remove runners without associated results.</p>
     </header>
     @if (error) { <div class="alert error" role="alert">{{ error }}</div> }
     @if (notice) { <div class="alert success" role="status">{{ notice }}</div> }
@@ -29,7 +29,6 @@ import { ApiService, formatDate } from '../services/api.service';
               </select>
             </label>
             <label>Date of birth<input name="dateOfBirth" [(ngModel)]="newRunner.dateOfBirth" type="date" required></label>
-            <label class="check-label"><input name="currentMember" [(ngModel)]="newRunner.isCurrentMember" type="checkbox"> Current member</label>
           </div>
           <div class="form-actions">
             <button class="primary" type="submit" [disabled]="saving || !newRunner.name || !newRunner.sexId || !newRunner.dateOfBirth">Add runner</button>
@@ -42,40 +41,48 @@ import { ApiService, formatDate } from '../services/api.service';
     <section class="panel">
       <div class="panel-heading">
         <strong>Runners ({{ filteredRunners.length }})</strong>
-        <label>Search<input name="query" [(ngModel)]="query" placeholder="Search runners"></label>
+        <label>Search<input name="query" [(ngModel)]="query" (ngModelChange)="currentPage = 1" placeholder="Search runners"></label>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Name</th><th>Gender</th><th>Date of birth</th><th>Current member</th><th>Results</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Name</th><th>Gender</th><th>Date of birth</th><th>Actions</th></tr></thead>
           <tbody>
-            @for (runner of filteredRunners; track runner.id) {
+            @for (runner of paginatedRunners; track runner.id) {
               <tr>
-                <td><input [name]="'runnerName' + runner.id" [(ngModel)]="runner.name"></td>
+                <td><input [name]="'runnerName' + runner.id" [(ngModel)]="runner.name" (ngModelChange)="clampCurrentPage()"></td>
                 <td>{{ runner.sex || genderName(runner.sexId) }}</td>
                 <td>{{ displayDate(runner.dateOfBirth) }}</td>
-                <td><select [name]="'memberStatus' + runner.id" [(ngModel)]="runner.isCurrentMember">
-                  <option [ngValue]="1">Yes</option><option [ngValue]="0">No</option>
-                </select></td>
-                <td>{{ runner.count ?? '—' }}</td>
                 <td class="actions">
                   <button class="small-button" type="button" (click)="updateRunner(runner)" [disabled]="saving">Save</button>
                   <button class="danger small-button" type="button" (click)="removeRunner(runner)" [disabled]="saving || (runner.count ?? 0) > 0">Delete</button>
                 </td>
               </tr>
             } @empty {
-              <tr><td class="empty" colspan="6">No runners found.</td></tr>
+              <tr><td class="empty" colspan="4">No runners found.</td></tr>
             }
           </tbody>
         </table>
       </div>
+      @if (totalPages > 1) {
+        <nav class="pagination" aria-label="Runner pages">
+          <span>Showing {{ pageStart }}–{{ pageEnd }} of {{ filteredRunners.length }} runners</span>
+          <div class="pagination-controls">
+            <button class="secondary small-button" type="button" (click)="goToPage(currentPage - 1)" [disabled]="currentPage === 1">Previous</button>
+            <span>Page {{ currentPage }} of {{ totalPages }}</span>
+            <button class="secondary small-button" type="button" (click)="goToPage(currentPage + 1)" [disabled]="currentPage === totalPages">Next</button>
+          </div>
+        </nav>
+      }
     </section>
   `
 })
 export class RunnersComponent implements OnInit {
   runners: RunnerRecord[] = [];
-  genders: Array<{ id: number; description: string }> = [];
-  newRunner: Partial<RunnerRecord> = { name: '', sexId: '', isCurrentMember: false };
+  genders: Array<{ id: number | string; description: string }> = [];
+  newRunner: Partial<RunnerRecord> = { name: '', sexId: '' };
   query = '';
+  currentPage = 1;
+  readonly pageSize = 10;
   saving = false;
   error = '';
   notice = '';
@@ -85,6 +92,23 @@ export class RunnersComponent implements OnInit {
   get filteredRunners(): RunnerRecord[] {
     const query = this.query.trim().toLocaleLowerCase();
     return query ? this.runners.filter(runner => runner.name.toLocaleLowerCase().includes(query)) : this.runners;
+  }
+
+  get totalPages(): number {
+    return Math.max(1, Math.ceil(this.filteredRunners.length / this.pageSize));
+  }
+
+  get paginatedRunners(): RunnerRecord[] {
+    const start = (this.currentPage - 1) * this.pageSize;
+    return this.filteredRunners.slice(start, start + this.pageSize);
+  }
+
+  get pageStart(): number {
+    return (this.currentPage - 1) * this.pageSize + 1;
+  }
+
+  get pageEnd(): number {
+    return Math.min(this.currentPage * this.pageSize, this.filteredRunners.length);
   }
 
   ngOnInit(): void {
@@ -107,6 +131,7 @@ export class RunnersComponent implements OnInit {
     this.api.saveRunner(runner).subscribe({
       next: saved => {
         this.runners = [saved, ...this.runners];
+        this.currentPage = 1;
         this.clearForm();
         this.notice = 'Runner added.';
         this.saving = false;
@@ -120,14 +145,11 @@ export class RunnersComponent implements OnInit {
     this.clearMessages();
     this.saving = true;
     this.api.updateRunner(runner.id, 'name', runner.name).subscribe({
-      next: () => this.api.updateRunner(runner.id, 'current_member', Number(runner.isCurrentMember) ? 1 : 0).subscribe({
-        next: () => {
-          this.notice = 'Runner updated.';
-          this.saving = false;
-          this.refresh();
-        },
-        error: error => this.showError(error)
-      }),
+      next: () => {
+        this.notice = 'Runner updated.';
+        this.saving = false;
+        this.refresh();
+      },
       error: error => this.showError(error)
     });
   }
@@ -138,6 +160,7 @@ export class RunnersComponent implements OnInit {
     this.api.deleteRunner(runner.id).subscribe({
       next: () => {
         this.runners = this.runners.filter(item => item.id !== runner.id);
+        this.clampCurrentPage();
         this.notice = 'Runner deleted.';
         this.refresh();
       },
@@ -146,7 +169,17 @@ export class RunnersComponent implements OnInit {
   }
 
   clearForm(): void {
-    this.newRunner = { name: '', sexId: '', isCurrentMember: false };
+    this.newRunner = { name: '', sexId: '' };
+  }
+
+  goToPage(page: number): void {
+    if (page >= 1 && page <= this.totalPages) {
+      this.currentPage = page;
+    }
+  }
+
+  clampCurrentPage(): void {
+    this.currentPage = Math.min(this.currentPage, this.totalPages);
   }
 
   genderName(id: number | string | undefined): string {

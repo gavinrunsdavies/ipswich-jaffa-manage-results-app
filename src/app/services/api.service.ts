@@ -28,7 +28,11 @@ export class ApiService {
   getDistances(): Observable<Array<{ id: number; text: string }>> { return this.http.get<Array<{ id: number; text: string }>>(`${this.apiUrl}distances`); }
   getCourseTypes(): Observable<Array<{ id: number; description: string }>> { return this.http.get<Array<{ id: number; description: string }>>(`${this.apiUrl}coursetypes`); }
   getRunners(): Observable<RunnerRecord[]> { return this.http.get<RunnerRecord[]>(`${this.apiUrl}runners`); }
-  getGenders(): Observable<Array<{ id: number; description: string }>> { return this.http.get<Array<{ id: number; description: string }>>(`${this.apiUrl}genders`); }
+  getGenders(): Observable<Array<{ id: number | string; description: string }>> {
+    return this.http.get<Array<{ id: number | string; sex: string }>>(`${this.apiUrl}genders`).pipe(
+      map(genders => genders.map(({ id, sex }) => ({ id, description: sex })))
+    );
+  }
   getResults(eventId?: number, from?: string, to?: string, limit?: number): Observable<ResultRecord[]> {
     const params = new URLSearchParams();
     if (eventId && eventId > 0) params.set('eventId', String(eventId));

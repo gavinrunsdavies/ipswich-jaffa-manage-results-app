@@ -37,23 +37,21 @@ interface WinnerMonthView {
               <label>Month<select name="month" [(ngModel)]="month">
                 @for (option of months; track option.id) { <option [ngValue]="option.id">{{ option.text }}</option> }
               </select></label>
-              <label>Men<select name="men" [(ngModel)]="newWinners.men"><option [ngValue]="null">None</option>
-                @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-              </select></label>
-              <label>Ladies<select name="women" [(ngModel)]="newWinners.women"><option [ngValue]="null">None</option>
-                @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-              </select></label>
-              <label>Boys<select name="boys" [(ngModel)]="newWinners.boys"><option [ngValue]="null">None</option>
-                @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-              </select></label>
-              <label>Girls<select name="girls" [(ngModel)]="newWinners.girls"><option [ngValue]="null">None</option>
-                @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-              </select></label>
+              <label>Men<input name="men" list="male-runner-options" [ngModel]="runnerName(newWinners.men)" (ngModelChange)="selectNewWinner('men', $event)" placeholder="Type a runner name"></label>
+              <label>Ladies<input name="women" list="female-runner-options" [ngModel]="runnerName(newWinners.women)" (ngModelChange)="selectNewWinner('women', $event)" placeholder="Type a runner name"></label>
+              <label>Boys<input name="boys" list="male-runner-options" [ngModel]="runnerName(newWinners.boys)" (ngModelChange)="selectNewWinner('boys', $event)" placeholder="Type a runner name"></label>
+              <label>Girls<input name="girls" list="female-runner-options" [ngModel]="runnerName(newWinners.girls)" (ngModelChange)="selectNewWinner('girls', $event)" placeholder="Type a runner name"></label>
             </div>
             <button class="primary" type="submit" [disabled]="saving">Submit winners</button>
           </form>
         </div>
       </div>
+      <datalist id="male-runner-options">
+        @for (runner of maleRunners; track runner.id) { <option [value]="runner.name"></option> }
+      </datalist>
+      <datalist id="female-runner-options">
+        @for (runner of femaleRunners; track runner.id) { <option [value]="runner.name"></option> }
+      </datalist>
 
       <div class="panel">
         <div class="panel-heading"><strong>Email nominations</strong></div>
@@ -92,22 +90,10 @@ interface WinnerMonthView {
               <tr>
                 <td>{{ winner.year }}</td>
                 <td>{{ monthName(winner.month) }}</td>
-                <td><select [name]="'girls' + winner.year + winner.month" [ngModel]="winner.girls.runnerId" (ngModelChange)="updateWinner(winner, 'girls', $event)">
-                  <option [ngValue]="null">Not set</option>
-                  @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-                </select></td>
-                <td><select [name]="'boys' + winner.year + winner.month" [ngModel]="winner.boys.runnerId" (ngModelChange)="updateWinner(winner, 'boys', $event)">
-                  <option [ngValue]="null">Not set</option>
-                  @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-                </select></td>
-                <td><select [name]="'ladies' + winner.year + winner.month" [ngModel]="winner.ladies.runnerId" (ngModelChange)="updateWinner(winner, 'ladies', $event)">
-                  <option [ngValue]="null">Not set</option>
-                  @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-                </select></td>
-                <td><select [name]="'men' + winner.year + winner.month" [ngModel]="winner.men.runnerId" (ngModelChange)="updateWinner(winner, 'men', $event)">
-                  <option [ngValue]="null">Not set</option>
-                  @for (runner of runners; track runner.id) { <option [ngValue]="runner.id">{{ runner.name }}</option> }
-                </select></td>
+                <td><input [name]="'girls' + winner.year + winner.month" list="female-runner-options" [ngModel]="runnerName(winner.girls.runnerId)" (ngModelChange)="selectPreviousWinner(winner, 'girls', $event)" placeholder="Type a name"></td>
+                <td><input [name]="'boys' + winner.year + winner.month" list="male-runner-options" [ngModel]="runnerName(winner.boys.runnerId)" (ngModelChange)="selectPreviousWinner(winner, 'boys', $event)" placeholder="Type a name"></td>
+                <td><input [name]="'ladies' + winner.year + winner.month" list="female-runner-options" [ngModel]="runnerName(winner.ladies.runnerId)" (ngModelChange)="selectPreviousWinner(winner, 'ladies', $event)" placeholder="Type a name"></td>
+                <td><input [name]="'men' + winner.year + winner.month" list="male-runner-options" [ngModel]="runnerName(winner.men.runnerId)" (ngModelChange)="selectPreviousWinner(winner, 'men', $event)" placeholder="Type a name"></td>
               </tr>
             } @empty {
               <tr><td class="empty" colspan="6">No winners found.</td></tr>
@@ -127,6 +113,9 @@ export class RunnerOfMonthComponent implements OnInit {
   ];
   readonly years = Array.from({ length: 21 }, (_, index) => new Date().getFullYear() - index);
   runners: RunnerRecord[] = [];
+  maleRunners: RunnerRecord[] = [];
+  femaleRunners: RunnerRecord[] = [];
+  genders: Array<{ id: number | string; description: string }> = [];
   winners: WinnerMonthView[] = [];
   year = new Date().getFullYear();
   month = new Date().getMonth();
@@ -141,6 +130,7 @@ export class RunnerOfMonthComponent implements OnInit {
   saving = false;
   error = '';
   notice = '';
+  private runnerNamesById = new Map<number, string>();
 
   constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {}
 
@@ -154,7 +144,14 @@ export class RunnerOfMonthComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.getRunners().subscribe({ next: runners => { this.runners = runners; this.refresh(); }, error: error => this.showError(error) });
+    this.api.getRunners().subscribe({
+      next: runners => { this.runners = runners; this.indexRunners(); this.refresh(); },
+      error: error => this.showError(error)
+    });
+    this.api.getGenders().subscribe({
+      next: genders => { this.genders = genders; this.indexRunners(); this.refresh(); },
+      error: error => this.showError(error)
+    });
     this.api.getRunnerWinners().subscribe({
       next: rows => { this.winners = rows.map(row => this.toView(row)); this.refresh(); },
       error: error => this.showError(error)
@@ -201,6 +198,18 @@ export class RunnerOfMonthComponent implements OnInit {
     });
   }
 
+  selectNewWinner(category: 'men' | 'women' | 'boys' | 'girls', name: string): void {
+    const runner = this.findCategoryRunner(category, name);
+    this.newWinners[category] = runner?.id ?? null;
+  }
+
+  selectPreviousWinner(winner: WinnerMonthView, category: 'girls' | 'boys' | 'ladies' | 'men', name: string): void {
+    const runner = this.findCategoryRunner(category, name);
+    if (runner) {
+      this.updateWinner(winner, category, runner.id);
+    }
+  }
+
   sendNominations(): void {
     const addresses: Record<string, string> = {
       chair: 'chair@ipswichjaffa.org.uk',
@@ -228,8 +237,31 @@ export class RunnerOfMonthComponent implements OnInit {
     return this.months.find(item => item.id === Number(month))?.text ?? 'Not set';
   }
 
-  private runnerName(id: number | undefined): string {
-    return this.runners.find(runner => runner.id === id)?.name ?? '';
+  runnerName(id: number | null | undefined): string {
+    const runnerId = Number(id);
+    return id == null || !Number.isFinite(runnerId) ? '' : this.runnerNamesById.get(runnerId) ?? '';
+  }
+
+  private findCategoryRunner(category: 'men' | 'women' | 'boys' | 'girls' | 'ladies', name: string): RunnerRecord | undefined {
+    const runners = category === 'men' || category === 'boys' ? this.maleRunners : this.femaleRunners;
+    const query = name.trim().toLocaleLowerCase();
+    return runners.find(runner => runner.name.trim().toLocaleLowerCase() === query);
+  }
+
+  private indexRunners(): void {
+    this.runnerNamesById = new Map(this.runners.map(runner => [runner.id, runner.name]));
+    this.maleRunners = this.runners.filter(runner => this.runnerGender(runner) === 'male');
+    this.femaleRunners = this.runners.filter(runner => this.runnerGender(runner) === 'female');
+  }
+
+  private runnerGender(runner: RunnerRecord): 'male' | 'female' | null {
+    const genderFromId = this.genders.find(gender => String(gender.id) === String(runner.sexId))?.description;
+    for (const value of [runner.sex, genderFromId]) {
+      const sex = value?.trim().toLocaleLowerCase();
+      if (sex === 'male' || sex === 'm') return 'male';
+      if (sex === 'female' || sex === 'f') return 'female';
+    }
+    return null;
   }
 
   private toView(row: MonthlyWinners): WinnerMonthView {
