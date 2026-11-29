@@ -29,14 +29,14 @@ import { ApiService } from '../services/api.service';
 
     <section class="panel">
       <div class="panel-heading">
-        <strong>Events</strong>
-        <label class="search">Search<input name="query" [(ngModel)]="query" placeholder="Filter events"></label>
+        <strong>Events ({{ filteredEvents.length }})</strong>
+        <label class="search">Search<input name="query" [(ngModel)]="query" (ngModelChange)="currentPage = 1" placeholder="Filter events"></label>
       </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Name</th><th>Website URL</th><th>Results</th><th>Actions</th></tr></thead>
           <tbody>
-            @for (event of filteredEvents; track event.id) {
+            @for (event of paginatedEvents; track event.id) {
               <tr>
                 <td><input [name]="'eventName' + event.id" [(ngModel)]="event.name" aria-label="Event name"></td>
                 <td><input [name]="'eventWebsite' + event.id" [(ngModel)]="event.website" type="url" aria-label="Event website"></td>
@@ -52,6 +52,16 @@ import { ApiService } from '../services/api.service';
           </tbody>
         </table>
       </div>
+      @if (totalPages > 1) {
+        <nav class="pagination" aria-label="Event pages">
+          <span>Showing {{ pageStart }}–{{ pageEnd }} of {{ filteredEvents.length }} events</span>
+          <div class="pagination-controls">
+            <button class="secondary small-button" type="button" (click)="goToPage(currentPage - 1)" [disabled]="currentPage === 1">Previous</button>
+            <span>Page {{ currentPage }} of {{ totalPages }}</span>
+            <button class="secondary small-button" type="button" (click)="goToPage(currentPage + 1)" [disabled]="currentPage === totalPages">Next</button>
+          </div>
+        </nav>
+      }
     </section>
 
     <section class="panel">
@@ -80,6 +90,8 @@ export class EventsComponent implements OnInit {
   events: EventRecord[] = [];
   newEvent: Partial<EventRecord> = { name: '', website: '' };
   query = '';
+  currentPage = 1;
+  readonly pageSize = 10;
   fromEventId: number | null = null;
   toEventId: number | null = null;
   saving = false;
@@ -93,6 +105,23 @@ export class EventsComponent implements OnInit {
     return query
       ? this.events.filter(event => `${event.name} ${event.website ?? ''}`.toLocaleLowerCase().includes(query))
       : this.events;
+  }
+
+  get totalPages(): number {
+    return Math.max(1, Math.ceil(this.filteredEvents.length / this.pageSize));
+  }
+
+  get paginatedEvents(): EventRecord[] {
+    const start = (this.currentPage - 1) * this.pageSize;
+    return this.filteredEvents.slice(start, start + this.pageSize);
+  }
+
+  get pageStart(): number {
+    return (this.currentPage - 1) * this.pageSize + 1;
+  }
+
+  get pageEnd(): number {
+    return Math.min(this.currentPage * this.pageSize, this.filteredEvents.length);
   }
 
   ngOnInit(): void {
@@ -118,6 +147,7 @@ export class EventsComponent implements OnInit {
     this.api.saveEvent(this.newEvent).subscribe({
       next: event => {
         this.events = [{ ...event, count: event.count ?? 0 }, ...this.events];
+        this.currentPage = 1;
         this.newEvent = { name: '', website: '' };
         this.notice = 'Event added.';
         this.saving = false;
@@ -149,6 +179,7 @@ export class EventsComponent implements OnInit {
     this.api.deleteEvent(event.id).subscribe({
       next: () => {
         this.events = this.events.filter(item => item.id !== event.id);
+        this.clampCurrentPage();
         this.notice = 'Event deleted.';
         this.refresh();
       },
@@ -165,6 +196,7 @@ export class EventsComponent implements OnInit {
     this.api.mergeEvents(this.fromEventId, this.toEventId).subscribe({
       next: () => {
         this.events = this.events.filter(event => event.id !== this.fromEventId);
+        this.clampCurrentPage();
         this.fromEventId = null;
         this.toEventId = null;
         this.notice = 'Events merged.';
@@ -184,6 +216,16 @@ export class EventsComponent implements OnInit {
   private clearMessages(): void {
     this.error = '';
     this.notice = '';
+  }
+
+  goToPage(page: number): void {
+    if (page >= 1 && page <= this.totalPages) {
+      this.currentPage = page;
+    }
+  }
+
+  private clampCurrentPage(): void {
+    this.currentPage = Math.min(this.currentPage, this.totalPages);
   }
 
   private refresh(): void {
