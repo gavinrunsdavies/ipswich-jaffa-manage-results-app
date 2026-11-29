@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'bower_components/**']
+    ignores: ['dist/**', 'node_modules/**']
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

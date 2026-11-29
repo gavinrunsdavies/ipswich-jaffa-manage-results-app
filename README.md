@@ -36,6 +36,6 @@ The static production site is written to `dist/angular22/browser/`.
 - Manual and CSV result entry, runner matching, search, editing and deletion
 - Runner of the Month declarations, winner updates and nomination emails
 
-Authentication and results API requests use the production WordPress site. The old `scripts/`, `views/`, `bower.json` and `bower_components/` sources are retained for migration reference but are no longer loaded by the Angular entry point.
+Authentication and results API requests use the production WordPress site.
 
 This checkout uses a static Angular build; deployment automation is not configured in this upgrade branch.

@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import {
   EventRecord,
   MeetingRecord,
@@ -10,6 +10,8 @@ import {
   RunnerRecord
 } from '../models';
 
+type ApiRaceRecord = Omit<RaceRecord, 'isGrandPrixRace'> & { isGrandPrixRace?: unknown };
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly apiUrl = 'https://www.ipswichjaffa.org.uk/wp-json/ipswich-jaffa-api/v2/';
@@ -18,7 +20,11 @@ export class ApiService {
   constructor(private readonly http: HttpClient) {}
 
   getEvents(): Observable<EventRecord[]> { return this.http.get<EventRecord[]>(`${this.apiUrl}events`); }
-  getRaces(eventId: number): Observable<RaceRecord[]> { return this.http.get<RaceRecord[]>(`${this.apiUrl}events/${eventId}/races`); }
+  getRaces(eventId: number): Observable<RaceRecord[]> {
+    return this.http.get<ApiRaceRecord[]>(`${this.apiUrl}events/${eventId}/races`).pipe(
+      map(races => races.map(race => this.normalizeRace(race)))
+    );
+  }
   getDistances(): Observable<Array<{ id: number; text: string }>> { return this.http.get<Array<{ id: number; text: string }>>(`${this.apiUrl}distances`); }
   getCourseTypes(): Observable<Array<{ id: number; description: string }>> { return this.http.get<Array<{ id: number; description: string }>>(`${this.apiUrl}coursetypes`); }
   getRunners(): Observable<RunnerRecord[]> { return this.http.get<RunnerRecord[]>(`${this.apiUrl}runners`); }
@@ -33,7 +39,11 @@ export class ApiService {
     return this.http.get<ResultRecord[]>(`${this.apiUrl}results${query}`);
   }
   getMeetings(eventId: number): Observable<MeetingRecord[]> { return this.http.get<MeetingRecord[]>(`${this.apiUrl}events/${eventId}/meetings`); }
-  getMeetingRaces(eventId: number, meetingId: number): Observable<RaceRecord[]> { return this.http.get<RaceRecord[]>(`${this.apiUrl}events/${eventId}/meetings/${meetingId}/races`); }
+  getMeetingRaces(eventId: number, meetingId: number): Observable<RaceRecord[]> {
+    return this.http.get<ApiRaceRecord[]>(`${this.apiUrl}events/${eventId}/meetings/${meetingId}/races`).pipe(
+      map(races => races.map(race => this.normalizeRace(race)))
+    );
+  }
   getRunnerWinners(): Observable<MonthlyWinners[]> { return this.http.get<MonthlyWinners[]>(`${this.apiV3Url}runnerofthemonth/winners`); }
   getLocal<T>(path: string): Observable<T> { return this.http.get<T>(path); }
 
@@ -42,7 +52,11 @@ export class ApiService {
   deleteEvent(id: number): Observable<unknown> { return this.http.delete(`${this.apiUrl}events/${id}`); }
   updateEvent(id: number, field: string, value: unknown): Observable<unknown> { return this.http.patch(`${this.apiUrl}events/${id}`, { field, value }); }
 
-  saveRace(race: Partial<RaceRecord>): Observable<RaceRecord> { return this.http.post<RaceRecord>(`${this.apiUrl}races`, { race }); }
+  saveRace(race: Partial<RaceRecord>): Observable<RaceRecord> {
+    return this.http.post<ApiRaceRecord>(`${this.apiUrl}races`, { race }).pipe(
+      map(savedRace => this.normalizeRace(savedRace))
+    );
+  }
   deleteRace(eventId: number, raceId: number): Observable<unknown> { return this.http.delete(`${this.apiUrl}events/${eventId}/race/${raceId}`); }
   updateRace(id: number, field: string, value: unknown): Observable<unknown> { return this.http.patch(`${this.apiUrl}races/${id}`, { field, value }); }
 
@@ -88,6 +102,13 @@ export class ApiService {
       return error.message || `Request failed with status ${error.status}.`;
     }
     return error instanceof Error ? error.message : 'An unexpected error occurred.';
+  }
+
+  private normalizeRace(race: ApiRaceRecord): RaceRecord {
+    const value = race.isGrandPrixRace;
+    const isGrandPrixRace = value === true || value === 1 ||
+      (typeof value === 'string' && ['1', 'true'].includes(value.trim().toLowerCase()));
+    return { ...race, isGrandPrixRace };
   }
 }
 

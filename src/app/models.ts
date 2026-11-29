@@ -16,7 +16,7 @@ export interface RaceRecord {
   countryCode?: string;
   county?: string;
   area?: string;
-  isGrandPrixRace?: boolean | number;
+  isGrandPrixRace?: boolean;
   courseTypeId?: number;
   distanceId?: number;
   distance?: string;
