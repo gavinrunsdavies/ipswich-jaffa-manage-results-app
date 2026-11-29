@@ -12,8 +12,8 @@ import {
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
-  private readonly apiUrl = 'http://test.ipswichjaffa.org.uk/wp-json/ipswich-jaffa-api/v2/';
-  private readonly apiV3Url = 'http://test.ipswichjaffa.org.uk/wp-json/ipswich-jaffa-api/v3/';
+  private readonly apiUrl = 'https://www.ipswichjaffa.org.uk/wp-json/ipswich-jaffa-api/v2/';
+  private readonly apiV3Url = 'https://www.ipswichjaffa.org.uk/wp-json/ipswich-jaffa-api/v3/';
 
   constructor(private readonly http: HttpClient) {}
 
