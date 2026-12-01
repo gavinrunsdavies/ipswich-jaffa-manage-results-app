@@ -1,12 +1,15 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
+import { MatSort, MatSortModule } from '@angular/material/sort';
+import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { RunnerRecord } from '../models';
 import { ApiService, formatDate } from '../services/api.service';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MatTableModule, MatSortModule, MatPaginatorModule],
   template: `
     <header>
       <p class="eyebrow">Administration</p>
@@ -41,84 +44,89 @@ import { ApiService, formatDate } from '../services/api.service';
     <section class="panel">
       <div class="panel-heading">
         <strong>Runners ({{ filteredRunners.length }})</strong>
-        <label>Search<input name="query" [(ngModel)]="query" (ngModelChange)="currentPage = 1" placeholder="Search runners"></label>
+        <label class="table-filter">Filter runners<input name="query" [(ngModel)]="query" (ngModelChange)="applyFilter($event)" placeholder="Name, gender or date"></label>
       </div>
       <div class="table-wrap">
-        <table>
-          <thead><tr><th>Name</th><th>Gender</th><th>Date of birth</th><th>Actions</th></tr></thead>
-          <tbody>
-            @for (runner of paginatedRunners; track runner.id) {
-              <tr>
-                <td><input [name]="'runnerName' + runner.id" [(ngModel)]="runner.name" (ngModelChange)="clampCurrentPage()"></td>
-                <td>{{ runner.sex || genderName(runner.sexId) }}</td>
-                <td>{{ displayDate(runner.dateOfBirth) }}</td>
-                <td class="actions">
-                  <button class="small-button" type="button" (click)="updateRunner(runner)" [disabled]="saving">Save</button>
-                  <button class="danger small-button" type="button" (click)="removeRunner(runner)" [disabled]="saving || (runner.count ?? 0) > 0">Delete</button>
-                </td>
-              </tr>
-            } @empty {
-              <tr><td class="empty" colspan="4">No runners found.</td></tr>
-            }
-          </tbody>
+        <table mat-table [dataSource]="dataSource" matSort>
+          <ng-container matColumnDef="name">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Name</th>
+            <td mat-cell *matCellDef="let runner">
+              <input [name]="'runnerName' + runner.id" [(ngModel)]="runner.name">
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="gender">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Gender</th>
+            <td mat-cell *matCellDef="let runner">{{ runner.sex || genderName(runner.sexId) }}</td>
+          </ng-container>
+          <ng-container matColumnDef="dateOfBirth">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Date of birth</th>
+            <td mat-cell *matCellDef="let runner">{{ displayDate(runner.dateOfBirth) }}</td>
+          </ng-container>
+          <ng-container matColumnDef="actions">
+            <th mat-header-cell *matHeaderCellDef>Actions</th>
+            <td mat-cell *matCellDef="let runner" class="actions">
+              <button class="small-button" type="button" (click)="updateRunner(runner)" [disabled]="saving">Save</button>
+              <button class="danger small-button" type="button" (click)="removeRunner(runner)" [disabled]="saving || (runner.count ?? 0) > 0">Delete</button>
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+          <tr *matNoDataRow><td class="mat-mdc-cell empty" [attr.colspan]="displayedColumns.length">No runners found.</td></tr>
         </table>
       </div>
-      @if (totalPages > 1) {
-        <nav class="pagination" aria-label="Runner pages">
-          <span>Showing {{ pageStart }}–{{ pageEnd }} of {{ filteredRunners.length }} runners</span>
-          <div class="pagination-controls">
-            <button class="secondary small-button" type="button" (click)="goToPage(currentPage - 1)" [disabled]="currentPage === 1">Previous</button>
-            <span>Page {{ currentPage }} of {{ totalPages }}</span>
-            <button class="secondary small-button" type="button" (click)="goToPage(currentPage + 1)" [disabled]="currentPage === totalPages">Next</button>
-          </div>
-        </nav>
-      }
+      <mat-paginator [pageSize]="10" hidePageSize showFirstLastButtons aria-label="Runner pages"></mat-paginator>
     </section>
   `
 })
 export class RunnersComponent implements OnInit {
+  readonly displayedColumns = ['name', 'gender', 'dateOfBirth', 'actions'];
+  readonly dataSource = new MatTableDataSource<RunnerRecord>([]);
   runners: RunnerRecord[] = [];
   genders: Array<{ id: number | string; description: string }> = [];
   newRunner: Partial<RunnerRecord> = { name: '', sexId: '' };
   query = '';
-  currentPage = 1;
-  readonly pageSize = 10;
   saving = false;
   error = '';
   notice = '';
 
-  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {}
+  @ViewChild(MatSort) set sort(sort: MatSort | undefined) {
+    this.dataSource.sort = sort ?? null;
+  }
+
+  @ViewChild(MatPaginator) set paginator(paginator: MatPaginator | undefined) {
+    this.dataSource.paginator = paginator ?? null;
+  }
 
   get filteredRunners(): RunnerRecord[] {
-    const query = this.query.trim().toLocaleLowerCase();
-    return query ? this.runners.filter(runner => runner.name.toLocaleLowerCase().includes(query)) : this.runners;
+    return this.dataSource.filteredData;
   }
 
-  get totalPages(): number {
-    return Math.max(1, Math.ceil(this.filteredRunners.length / this.pageSize));
-  }
-
-  get paginatedRunners(): RunnerRecord[] {
-    const start = (this.currentPage - 1) * this.pageSize;
-    return this.filteredRunners.slice(start, start + this.pageSize);
-  }
-
-  get pageStart(): number {
-    return (this.currentPage - 1) * this.pageSize + 1;
-  }
-
-  get pageEnd(): number {
-    return Math.min(this.currentPage * this.pageSize, this.filteredRunners.length);
+  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {
+    this.dataSource.filterPredicate = (runner, filter) =>
+      `${runner.name} ${runner.sex ?? this.genderName(runner.sexId)} ${runner.dateOfBirth}`
+        .toLocaleLowerCase().includes(filter);
+    this.dataSource.sortingDataAccessor = (runner, column) => {
+      switch (column) {
+        case 'name': return runner.name.toLocaleLowerCase();
+        case 'gender': return (runner.sex ?? this.genderName(runner.sexId)).toLocaleLowerCase();
+        case 'dateOfBirth': return runner.dateOfBirth;
+        default: return '';
+      }
+    };
   }
 
   ngOnInit(): void {
     this.loadRunners();
-    this.api.getGenders().subscribe({ next: genders => { this.genders = genders; this.refresh(); }, error: error => this.showError(error) });
+    this.api.getGenders().subscribe({ next: genders => {
+      this.genders = genders;
+      this.dataSource.data = [...this.runners];
+      this.refresh();
+    }, error: error => this.showError(error) });
   }
 
   loadRunners(): void {
     this.api.getRunners().subscribe({
-      next: runners => { this.runners = runners; this.refresh(); },
+      next: runners => { this.runners = runners; this.dataSource.data = runners; this.refresh(); },
       error: error => this.showError(error)
     });
   }
@@ -131,7 +139,8 @@ export class RunnersComponent implements OnInit {
     this.api.saveRunner(runner).subscribe({
       next: saved => {
         this.runners = [saved, ...this.runners];
-        this.currentPage = 1;
+        this.dataSource.data = this.runners;
+        this.dataSource.paginator?.firstPage();
         this.clearForm();
         this.notice = 'Runner added.';
         this.saving = false;
@@ -146,6 +155,7 @@ export class RunnersComponent implements OnInit {
     this.saving = true;
     this.api.updateRunner(runner.id, 'name', runner.name).subscribe({
       next: () => {
+        this.dataSource.data = [...this.runners];
         this.notice = 'Runner updated.';
         this.saving = false;
         this.refresh();
@@ -160,7 +170,7 @@ export class RunnersComponent implements OnInit {
     this.api.deleteRunner(runner.id).subscribe({
       next: () => {
         this.runners = this.runners.filter(item => item.id !== runner.id);
-        this.clampCurrentPage();
+        this.dataSource.data = this.runners;
         this.notice = 'Runner deleted.';
         this.refresh();
       },
@@ -172,14 +182,9 @@ export class RunnersComponent implements OnInit {
     this.newRunner = { name: '', sexId: '' };
   }
 
-  goToPage(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-    }
-  }
-
-  clampCurrentPage(): void {
-    this.currentPage = Math.min(this.currentPage, this.totalPages);
+  applyFilter(query: string): void {
+    this.dataSource.filter = query.trim().toLocaleLowerCase();
+    this.dataSource.paginator?.firstPage();
   }
 
   genderName(id: number | string | undefined): string {

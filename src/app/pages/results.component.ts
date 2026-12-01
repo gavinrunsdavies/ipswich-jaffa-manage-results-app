@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { concatMap, from, tap, toArray } from 'rxjs';
 import { EventRecord, RaceRecord, ResultRecord, RunnerRecord } from '../models';
@@ -50,7 +51,7 @@ interface ImportedResult {
                 emptyLabel="Select a runner" placeholder="Type a runner name"></app-searchable-select>
             </label>
             <label>Position<input name="position" [(ngModel)]="newResult.position" type="number" min="0"></label>
-            <label>Result<input name="result" [(ngModel)]="newResult.result" [placeholder]="resultPlaceholder" pattern="^((?:(?:(\\d\\d):)?([0-5]\\d):)?([0-5]\\d))|(\\d(\\.\\d)?)$"></label>
+            <label>Result<input name="result" [(ngModel)]="newResult.result" [placeholder]="resultPlaceholder" pattern="^(?:(?:(?:\\d\\d:)?[0-5]\\d:)?[0-5]\\d|\\d+(?:\\.\\d+)?)$"></label>
             <label>Team<input name="team" [(ngModel)]="newResult.team" type="number" min="0"></label>
             <label>Info<input name="info" [(ngModel)]="newResult.info"></label>
             <div class="form-actions"><button class="primary" type="submit" [disabled]="saving || !newResult.runnerId">Add result</button></div>
@@ -182,6 +183,7 @@ interface ImportedResult {
   `
 })
 export class ResultsComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   readonly Math = Math;
   readonly importFields: ImportField[] = ['Name', 'Position', 'Time', 'Info'];
   events: EventRecord[] = [];
@@ -209,7 +211,7 @@ export class ResultsComponent implements OnInit {
   error = '';
   notice = '';
 
-  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {}
+  constructor(private readonly api: ApiService) {}
 
   get selectedRace(): RaceRecord | undefined {
     return this.races.find(race => race.id === this.raceId);
@@ -242,17 +244,18 @@ export class ResultsComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.getEvents().subscribe({ next: events => {
+    this.api.getEvents().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: events => {
       this.events = events;
       this.eventOptions = events.map(event => ({ value: event.id, label: event.name }));
-      this.refresh();
     }, error: error => this.showError(error) });
-    this.api.getRunners().subscribe({ next: runners => {
+    this.api.getRunners().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: runners => {
       this.runners = runners;
       this.runnerOptions = runners.map(runner => ({ value: runner.id, label: runner.name }));
-      this.refresh();
     }, error: error => this.showError(error) });
-    this.api.getResults().subscribe({ next: results => { this.results = results; this.refresh(); }, error: error => this.showError(error) });
+    this.api.getResults().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: results => { this.results = results; },
+      error: error => this.showError(error)
+    });
   }
 
   eventChanged(): void {
@@ -260,11 +263,10 @@ export class ResultsComponent implements OnInit {
     this.races = [];
     this.raceOptions = [];
     if (!this.eventId) return;
-    this.api.getRaces(this.eventId).subscribe({
+    this.api.getRaces(this.eventId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: races => {
         this.races = races;
         this.raceOptions = this.toRaceOptions(races);
-        this.refresh();
       },
       error: error => this.showError(error)
     });
@@ -284,13 +286,12 @@ export class ResultsComponent implements OnInit {
     const payload = this.resultPayload(item, false);
     this.clearMessages();
     this.saving = true;
-    this.api.saveResult(payload).subscribe({
+    this.api.saveResult(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: result => {
         this.results = [result, ...this.results];
         this.newResult = { runnerId: null };
         this.notice = 'Result added.';
         this.saving = false;
-        this.refresh();
       },
       error: error => this.showError(error)
     });
@@ -305,14 +306,13 @@ export class ResultsComponent implements OnInit {
     if (!this.resultsFile || !this.selectedRace) return;
     this.clearMessages();
     this.saving = true;
-    this.api.loadResults(this.resultsFile, this.numberOfHeaderRows).subscribe({
+    this.api.loadResults(this.resultsFile, this.numberOfHeaderRows).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: data => {
         this.importedData = data;
         this.importMatchedFields = data[0]?.map(() => '') ?? [];
         this.matchedResults = [];
         this.notice = `Loaded ${data.length} CSV rows.`;
         this.saving = false;
-        this.refresh();
       },
       error: error => this.showError(error)
     });
@@ -356,15 +356,14 @@ export class ResultsComponent implements OnInit {
         tap(saved => {
           this.results = [saved, ...this.results];
           this.matchedResults = this.matchedResults.filter(row => row !== item);
-          this.refresh();
         })
       )),
-      toArray()
+      toArray(),
+      takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: () => {
         this.notice = 'Imported results saved.';
         this.saving = false;
-        this.refresh();
       },
       error: error => this.showError(error)
     });
@@ -385,11 +384,10 @@ export class ResultsComponent implements OnInit {
       formatDate(this.search.fromDate),
       formatDate(this.search.toDate),
       this.search.numberOfResults
-    ).subscribe({
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: results => {
         this.results = results;
         this.saving = false;
-        this.refresh();
       },
       error: error => this.showError(error)
     });
@@ -397,12 +395,52 @@ export class ResultsComponent implements OnInit {
 
   updateResult(result: ResultRecord, field: string, value: unknown): void {
     if (value === undefined || value === null) return;
-    const normalized = field === 'result' && this.selectedRace?.resultMeasurementUnitTypeId === 1 && String(value).length === 5
-      ? `00:${value}`
-      : value;
-    this.api.updateResult(result.id, field, normalized).subscribe({
+    if (field !== 'result') {
+      this.saveResultField(result, field, value);
+      return;
+    }
+
+    const race = this.raceForResult(result);
+    if (race) {
+      this.saveResultField(result, field, this.normalizeResultValue(value, race));
+      return;
+    }
+
+    this.api.getRaces(result.eventId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: races => {
+        this.cacheResultRaces(result.eventId, races);
+        const resultRace = races.find(item => item.id === result.raceId);
+        if (!resultRace) {
+          this.showError(new Error(`Unable to find race ${result.raceId} for result ${result.id}.`));
+          return;
+        }
+        this.saveResultField(result, field, this.normalizeResultValue(value, resultRace));
+      },
       error: error => this.showError(error)
     });
+  }
+
+  private saveResultField(result: ResultRecord, field: string, value: unknown): void {
+    this.api.updateResult(result.id, field, value).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      error: error => this.showError(error)
+    });
+  }
+
+  private raceForResult(result: ResultRecord): RaceRecord | undefined {
+    return this.races.find(race => race.id === result.raceId) ??
+      this.resultRaceChoices[result.id]?.find(race => race.id === result.raceId) ??
+      this.resultRacesByEvent[result.eventId]?.find(race => race.id === result.raceId);
+  }
+
+  private cacheResultRaces(eventId: number, races: RaceRecord[]): void {
+    this.resultRacesByEvent[eventId] = races;
+    this.resultRaceOptionsByEvent[eventId] = this.toRaceOptions(races);
+  }
+
+  private normalizeResultValue(value: unknown, race: RaceRecord): unknown {
+    return race.resultMeasurementUnitTypeId === 1 && String(value).length === 5
+      ? `00:${value}`
+      : value;
   }
 
   loadResultRaces(result: ResultRecord, eventId: number): void {
@@ -411,15 +449,12 @@ export class ResultsComponent implements OnInit {
     const cachedRaces = this.resultRacesByEvent[eventId];
     if (cachedRaces) {
       this.resultRaceChoices[result.id] = cachedRaces;
-      this.refresh();
       return;
     }
-    this.api.getRaces(eventId).subscribe({
+    this.api.getRaces(eventId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: races => {
-        this.resultRacesByEvent[eventId] = races;
-        this.resultRaceOptionsByEvent[eventId] = this.toRaceOptions(races);
+        this.cacheResultRaces(eventId, races);
         this.resultRaceChoices[result.id] = races;
-        this.refresh();
       },
       error: error => this.showError(error)
     });
@@ -429,14 +464,13 @@ export class ResultsComponent implements OnInit {
     const race = this.resultRaceChoices[result.id]?.find(item => item.id === raceId);
     if (!race) return;
     this.clearMessages();
-    this.api.updateResult(result.id, 'race_id', raceId).subscribe({
+    this.api.updateResult(result.id, 'race_id', raceId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         result.raceId = raceId;
         result.eventId = race.eventId;
         result.date = race.date;
         result.raceDescription = race.description;
         this.notice = 'Result race updated.';
-        this.refresh();
       },
       error: error => this.showError(error)
     });
@@ -445,11 +479,10 @@ export class ResultsComponent implements OnInit {
   removeResult(result: ResultRecord): void {
     if (!window.confirm(`Delete the result for ${this.runnerName(result)}?`)) return;
     this.clearMessages();
-    this.api.deleteResult(result.id).subscribe({
+    this.api.deleteResult(result.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.results = this.results.filter(item => item.id !== result.id);
         this.notice = 'Result deleted.';
-        this.refresh();
       },
       error: error => this.showError(error)
     });
@@ -460,7 +493,7 @@ export class ResultsComponent implements OnInit {
   }
 
   raceName(result: ResultRecord): string {
-    const race = this.races.find(item => item.id === result.raceId);
+    const race = this.raceForResult(result);
     return race ? `${race.date} ${race.description ?? ''}`.trim() :
       result.raceDescription ? `${result.date} ${result.raceDescription}` : result.date;
   }
@@ -517,7 +550,6 @@ export class ResultsComponent implements OnInit {
   private showError(error: unknown): void {
     this.error = this.api.errorMessage(error);
     this.saving = false;
-    this.refresh();
   }
 
   private clearMessages(): void {
@@ -525,7 +557,4 @@ export class ResultsComponent implements OnInit {
     this.notice = '';
   }
 
-  private refresh(): void {
-    this.changeDetector.detectChanges();
-  }
 }

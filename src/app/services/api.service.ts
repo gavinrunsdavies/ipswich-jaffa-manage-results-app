@@ -12,10 +12,13 @@ import {
 
 type ApiRaceRecord = Omit<RaceRecord, 'isGrandPrixRace'> & { isGrandPrixRace?: unknown };
 
+export const WORDPRESS_API_ROOT = 'https://www.ipswichjaffa.org.uk/wp-json/';
+export const API_BASE_URL = `${WORDPRESS_API_ROOT}ipswich-jaffa-api/`;
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
-  private readonly apiUrl = 'https://www.ipswichjaffa.org.uk/wp-json/ipswich-jaffa-api/v2/';
-  private readonly apiV3Url = 'https://www.ipswichjaffa.org.uk/wp-json/ipswich-jaffa-api/v3/';
+  private readonly apiUrl = `${API_BASE_URL}v2/`;
+  private readonly apiV3Url = `${API_BASE_URL}v3/`;
 
   constructor(private readonly http: HttpClient) {}
 

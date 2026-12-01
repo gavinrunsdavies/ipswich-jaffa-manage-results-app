@@ -72,17 +72,17 @@ const MAX_VISIBLE_OPTIONS = 50;
       max-height: 16rem;
       margin-top: .25rem;
       overflow-y: auto;
-      border: 1px solid #c8d2de;
-      border-radius: 5px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
       padding: .25rem;
-      background: #fff;
-      box-shadow: 0 4px 10px #23304424;
+      background: var(--surface-raised);
+      box-shadow: 0 8px 24px #0009;
     }
     .searchable-select-listbox { max-height: 15rem; overflow-y: auto; outline: none; }
-    .searchable-select-option { border-radius: 4px; padding: .5rem .65rem; cursor: pointer; }
+    .searchable-select-option { border-radius: 5px; padding: .55rem .7rem; cursor: pointer; }
     .searchable-select-option[data-active='true'],
-    .searchable-select-option[aria-selected='true'] { color: #173a5e; background: #e8eef4; }
-    .searchable-select-empty { padding: .6rem; color: #65758b; }
+    .searchable-select-option[aria-selected='true'] { color: var(--text); background: #e8811233; }
+    .searchable-select-empty { padding: .6rem; color: var(--muted); }
   `],
   providers: [{
     provide: NG_VALUE_ACCESSOR,

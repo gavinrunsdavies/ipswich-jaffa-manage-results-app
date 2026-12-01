@@ -1,6 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
+import { MatSort, MatSortModule } from '@angular/material/sort';
+import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { concatMap, from, toArray } from 'rxjs';
 import { EventRecord, RaceRecord, CountryRecord } from '../models';
 import { SearchableOption, SearchableSelectComponent } from '../searchable-select.component';
@@ -12,7 +15,7 @@ type RaceField = [string, unknown];
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, SearchableSelectComponent],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent, MatTableModule, MatSortModule, MatPaginatorModule],
   template: `
     <header>
       <p class="eyebrow">Administration</p>
@@ -78,63 +81,99 @@ type RaceField = [string, unknown];
     <section class="panel">
       <div class="panel-heading">
         <strong>Event races</strong>
+        @if (selectedEventId) {
+          <label class="table-filter">Filter races<input name="raceQuery" [(ngModel)]="raceQuery"
+            (ngModelChange)="applyRaceFilter($event)" placeholder="Description, date, location…"></label>
+        }
         <span>{{ selectedEventName }}</span>
       </div>
       @if (selectedEventId) {
         <div class="table-wrap">
-          <table>
-            <thead><tr><th>Event</th><th>Description</th><th>Date</th><th>Course type</th><th>Course no.</th><th>County / area</th><th>Country</th><th>Conditions / venue</th><th>Distance</th><th>Grand Prix</th><th>Results</th><th>Actions</th></tr></thead>
-            <tbody>
-              @for (race of races; track race.id) {
-                <tr>
-                  <td><app-searchable-select [name]="'event' + race.id"
-                    [options]="eventOptions" [(ngModel)]="race.eventId" [ariaLabel]="'Event for race ' + race.id"
-                    placeholder="Type an event"></app-searchable-select></td>
-                  <td><input [name]="'description' + race.id" [(ngModel)]="race.description" aria-label="Race description"></td>
-                  <td>{{ race.date }}</td>
-                  <td>
-                    <select [name]="'courseType' + race.id" [(ngModel)]="race.courseTypeId" aria-label="Course type">
-                      @for (type of courseTypes; track type.id) { <option [ngValue]="type.id">{{ type.description }}</option> }
-                    </select>
-                  </td>
-                  <td><input [name]="'courseNumber' + race.id" [(ngModel)]="race.courseNumber"></td>
-                  <td>
-                    <app-searchable-select [name]="'county' + race.id"
-                      [options]="countyOptions" [(ngModel)]="race.county" [ariaLabel]="'County for race ' + race.id"
-                      [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a county"></app-searchable-select>
-                    <app-searchable-select [name]="'area' + race.id"
-                      [options]="areaOptions" [(ngModel)]="race.area" [ariaLabel]="'Area for race ' + race.id"
-                      [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type an area"></app-searchable-select>
-                  </td>
-                  <td>
-                    <app-searchable-select [name]="'country' + race.id"
-                      [options]="countryOptions" [(ngModel)]="race.countryCode" [ariaLabel]="'Country for race ' + race.id"
-                      [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a country"></app-searchable-select>
-                  </td>
-                  <td>
-                    <input [name]="'conditions' + race.id" [(ngModel)]="race.conditions" placeholder="Conditions">
-                    <input [name]="'venue' + race.id" [(ngModel)]="race.venue" placeholder="Venue">
-                  </td>
-                  <td>
-                    <select [name]="'distance' + race.id" [(ngModel)]="race.distanceId" aria-label="Distance">
-                      <option [ngValue]="undefined">Not set</option>
-                      @for (distance of distances; track distance.id) { <option [ngValue]="distance.id">{{ distance.text }}</option> }
-                    </select>
-                  </td>
-                  <td><input [name]="'grandPrix' + race.id" [(ngModel)]="race.isGrandPrixRace" type="checkbox" aria-label="Grand Prix race"></td>
-                  <td>{{ race.count }}</td>
-                  <td class="actions">
-                    <button class="small-button" type="button" (click)="updateRace(race)" [disabled]="saving">Save</button>
-                    <button class="secondary small-button" type="button" (click)="copyRace(race)">Copy</button>
-                    <button class="danger small-button" type="button" (click)="removeRace(race)" [disabled]="saving || race.count > 0">Delete</button>
-                  </td>
-                </tr>
-              } @empty {
-                <tr><td colspan="12" class="empty">No races found for this event.</td></tr>
-              }
-            </tbody>
+          <table mat-table [dataSource]="dataSource" matSort>
+            <ng-container matColumnDef="event">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Event</th>
+              <td mat-cell *matCellDef="let race">
+                <app-searchable-select [name]="'event' + race.id" [options]="eventOptions"
+                  [(ngModel)]="race.eventId" [ariaLabel]="'Event for race ' + race.id" placeholder="Type an event"></app-searchable-select>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="description">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Description</th>
+              <td mat-cell *matCellDef="let race"><input [name]="'description' + race.id" [(ngModel)]="race.description" aria-label="Race description"></td>
+            </ng-container>
+            <ng-container matColumnDef="date">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Date</th>
+              <td mat-cell *matCellDef="let race">{{ race.date }}</td>
+            </ng-container>
+            <ng-container matColumnDef="courseType">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Course type</th>
+              <td mat-cell *matCellDef="let race">
+                <select [name]="'courseType' + race.id" [(ngModel)]="race.courseTypeId" aria-label="Course type">
+                  @for (type of courseTypes; track type.id) { <option [ngValue]="type.id">{{ type.description }}</option> }
+                </select>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="courseNumber">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Course no.</th>
+              <td mat-cell *matCellDef="let race"><input [name]="'courseNumber' + race.id" [(ngModel)]="race.courseNumber"></td>
+            </ng-container>
+            <ng-container matColumnDef="countyArea">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>County / area</th>
+              <td mat-cell *matCellDef="let race">
+                <app-searchable-select [name]="'county' + race.id" [options]="countyOptions"
+                  [(ngModel)]="race.county" [ariaLabel]="'County for race ' + race.id"
+                  [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a county"></app-searchable-select>
+                <app-searchable-select [name]="'area' + race.id" [options]="areaOptions"
+                  [(ngModel)]="race.area" [ariaLabel]="'Area for race ' + race.id"
+                  [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type an area"></app-searchable-select>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="country">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Country</th>
+              <td mat-cell *matCellDef="let race">
+                <app-searchable-select [name]="'country' + race.id" [options]="countryOptions"
+                  [(ngModel)]="race.countryCode" [ariaLabel]="'Country for race ' + race.id"
+                  [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a country"></app-searchable-select>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="conditionsVenue">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Conditions / venue</th>
+              <td mat-cell *matCellDef="let race">
+                <input [name]="'conditions' + race.id" [(ngModel)]="race.conditions" placeholder="Conditions">
+                <input [name]="'venue' + race.id" [(ngModel)]="race.venue" placeholder="Venue">
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="distance">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Distance</th>
+              <td mat-cell *matCellDef="let race">
+                <select [name]="'distance' + race.id" [(ngModel)]="race.distanceId" aria-label="Distance">
+                  <option [ngValue]="undefined">Not set</option>
+                  @for (distance of distances; track distance.id) { <option [ngValue]="distance.id">{{ distance.text }}</option> }
+                </select>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="grandPrix">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Grand Prix</th>
+              <td mat-cell *matCellDef="let race"><input [name]="'grandPrix' + race.id" [(ngModel)]="race.isGrandPrixRace" type="checkbox" aria-label="Grand Prix race"></td>
+            </ng-container>
+            <ng-container matColumnDef="results">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Results</th>
+              <td mat-cell *matCellDef="let race">{{ race.count }}</td>
+            </ng-container>
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef>Actions</th>
+              <td mat-cell *matCellDef="let race" class="actions">
+                <button class="small-button" type="button" (click)="updateRace(race)" [disabled]="saving">Save</button>
+                <button class="secondary small-button" type="button" (click)="copyRace(race)">Copy</button>
+                <button class="danger small-button" type="button" (click)="removeRace(race)" [disabled]="saving || race.count > 0">Delete</button>
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+            <tr *matNoDataRow><td class="mat-mdc-cell empty" [attr.colspan]="displayedColumns.length">No races match this filter.</td></tr>
           </table>
         </div>
+        <mat-paginator [pageSize]="10" hidePageSize showFirstLastButtons aria-label="Race pages"></mat-paginator>
       } @else {
         <div class="empty">Choose an event to see its races.</div>
       }
@@ -142,6 +181,11 @@ type RaceField = [string, unknown];
   `
 })
 export class RacesComponent implements OnInit {
+  readonly displayedColumns = [
+    'event', 'description', 'date', 'courseType', 'courseNumber', 'countyArea',
+    'country', 'conditionsVenue', 'distance', 'grandPrix', 'results', 'actions'
+  ];
+  readonly dataSource = new MatTableDataSource<RaceRecord>([]);
   events: EventRecord[] = [];
   eventOptions: SearchableOption[] = [];
   races: RaceRecord[] = [];
@@ -151,12 +195,39 @@ export class RacesComponent implements OnInit {
   countyOptions: SearchableOption[] = [];
   areaOptions: SearchableOption[] = [];
   selectedEventId: number | null = null;
+  raceQuery = '';
   newRace: Partial<RaceRecord> = {};
   saving = false;
   error = '';
   notice = '';
 
-  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {}
+  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {
+    this.dataSource.filterPredicate = (race, filter) => this.raceFilterText(race).includes(filter);
+    this.dataSource.sortingDataAccessor = (race, column) => {
+      switch (column) {
+        case 'event': return this.events.find(event => event.id === race.eventId)?.name.toLocaleLowerCase() ?? '';
+        case 'description': return race.description.toLocaleLowerCase();
+        case 'date': return race.date;
+        case 'courseType': return this.courseTypes.find(type => type.id === race.courseTypeId)?.description.toLocaleLowerCase() ?? '';
+        case 'courseNumber': return (race.courseNumber ?? '').toLocaleLowerCase();
+        case 'countyArea': return `${race.county ?? ''} ${race.area ?? ''}`.toLocaleLowerCase();
+        case 'country': return this.countryOptions.find(option => option.value === race.countryCode)?.label.toLocaleLowerCase() ?? '';
+        case 'conditionsVenue': return `${race.conditions ?? ''} ${race.venue ?? ''}`.toLocaleLowerCase();
+        case 'distance': return this.distances.find(distance => distance.id === race.distanceId)?.text.toLocaleLowerCase() ?? '';
+        case 'grandPrix': return race.isGrandPrixRace ? 1 : 0;
+        case 'results': return race.count;
+        default: return '';
+      }
+    };
+  }
+
+  @ViewChild(MatSort) set sort(sort: MatSort | undefined) {
+    this.dataSource.sort = sort ?? null;
+  }
+
+  @ViewChild(MatPaginator) set paginator(paginator: MatPaginator | undefined) {
+    this.dataSource.paginator = paginator ?? null;
+  }
 
   get selectedEventName(): string {
     return this.events.find(event => event.id === this.selectedEventId)?.name ?? '';
@@ -187,10 +258,13 @@ export class RacesComponent implements OnInit {
   eventChanged(): void {
     this.clearForm();
     this.races = [];
+    this.dataSource.data = [];
+    this.raceQuery = '';
+    this.dataSource.filter = '';
     if (!this.selectedEventId) return;
     this.newRace.eventId = this.selectedEventId;
     this.api.getRaces(this.selectedEventId).subscribe({
-      next: races => { this.races = races; this.refresh(); },
+      next: races => { this.races = races; this.dataSource.data = races; this.refresh(); },
       error: error => this.showError(error)
     });
   }
@@ -207,6 +281,7 @@ export class RacesComponent implements OnInit {
     this.api.saveRace(race).subscribe({
       next: saved => {
         this.races = [{ ...saved, count: saved.count ?? 0 }, ...this.races];
+        this.dataSource.data = this.races;
         this.clearForm();
         this.notice = 'Race added.';
         this.saving = false;
@@ -237,6 +312,7 @@ export class RacesComponent implements OnInit {
       toArray()
     ).subscribe({
       next: () => {
+        this.dataSource.data = [...this.races];
         this.notice = 'Race updated.';
         this.saving = false;
         this.refresh();
@@ -268,6 +344,7 @@ export class RacesComponent implements OnInit {
     this.api.deleteRace(race.eventId, race.id).subscribe({
       next: () => {
         this.races = this.races.filter(item => item.id !== race.id);
+        this.dataSource.data = this.races;
         this.notice = 'Race deleted.';
         this.refresh();
       },
@@ -284,6 +361,30 @@ export class RacesComponent implements OnInit {
   private clearMessages(): void {
     this.error = '';
     this.notice = '';
+  }
+
+  applyRaceFilter(query: string): void {
+    this.dataSource.filter = query.trim().toLocaleLowerCase();
+    this.dataSource.paginator?.firstPage();
+  }
+
+  private raceFilterText(race: RaceRecord): string {
+    const text = [
+      this.events.find(event => event.id === race.eventId)?.name,
+      race.description,
+      race.date,
+      this.courseTypes.find(type => type.id === race.courseTypeId)?.description,
+      race.courseNumber,
+      race.county,
+      race.area,
+      this.countryOptions.find(option => option.value === race.countryCode)?.label,
+      race.conditions,
+      race.venue,
+      this.distances.find(distance => distance.id === race.distanceId)?.text,
+      race.isGrandPrixRace ? 'grand prix' : '',
+      race.count
+    ].join(' ');
+    return text.toLocaleLowerCase();
   }
 
   private refresh(): void {
