@@ -48,13 +48,57 @@ import { ApiService, formatDate } from '../services/api.service';
             <tbody>
               @for (meeting of meetings; track meeting.id) {
                 <tr [class.selected-row]="meeting.id === meetingId">
-                  <td><input [name]="'meetingName' + meeting.id" [(ngModel)]="meeting.name"></td>
-                  <td><input [name]="'meetingFrom' + meeting.id" [(ngModel)]="meeting.fromDate" type="date"></td>
-                  <td><input [name]="'meetingTo' + meeting.id" [(ngModel)]="meeting.toDate" type="date"></td>
+                  <td>
+                    @if (editingMeetingId === meeting.id) {
+                      <input [name]="'meetingName' + meeting.id" [(ngModel)]="meetingDraft.name" aria-label="Meeting name" [disabled]="saving">
+                    } @else {
+                      <span class="table-value">{{ meeting.name || '—' }}</span>
+                    }
+                  </td>
+                  <td>
+                    @if (editingMeetingId === meeting.id) {
+                      <input [name]="'meetingFrom' + meeting.id" [(ngModel)]="meetingDraft.fromDate" type="date" aria-label="Meeting from date" [disabled]="saving">
+                    } @else {
+                      <span class="table-value">{{ meeting.fromDate }}</span>
+                    }
+                  </td>
+                  <td>
+                    @if (editingMeetingId === meeting.id) {
+                      <input [name]="'meetingTo' + meeting.id" [(ngModel)]="meetingDraft.toDate" type="date" aria-label="Meeting to date" [disabled]="saving">
+                    } @else {
+                      <span class="table-value">{{ meeting.toDate }}</span>
+                    }
+                  </td>
                   <td class="actions">
-                    <button class="small-button" type="button" (click)="selectMeeting(meeting)">Select</button>
-                    <button class="secondary small-button" type="button" (click)="updateMeeting(meeting)" [disabled]="saving">Save</button>
-                    <button class="danger small-button" type="button" (click)="removeMeeting(meeting)" [disabled]="saving">Delete</button>
+                    <button class="icon-button" type="button" (click)="selectMeeting(meeting)" [disabled]="saving || editingMeetingId !== null"
+                      [attr.aria-label]="'Select meeting ' + (meeting.name || 'without a name')"
+                      [attr.title]="'Select meeting ' + (meeting.name || 'without a name')">
+                      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg>
+                    </button>
+                    @if (editingMeetingId === meeting.id) {
+                      <button class="icon-button" type="button" (click)="updateMeeting(meeting)" [disabled]="saving"
+                        [attr.aria-label]="'Save changes to ' + (meeting.name || 'meeting')"
+                        [attr.title]="'Save changes to ' + (meeting.name || 'meeting')">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
+                      </button>
+                      <button class="icon-button" type="button" (click)="cancelEditing()" [disabled]="saving"
+                        [attr.aria-label]="'Cancel editing ' + (meeting.name || 'meeting')"
+                        [attr.title]="'Cancel editing ' + (meeting.name || 'meeting')">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+                      </button>
+                    } @else {
+                      <button class="icon-button" type="button" (click)="startEditing(meeting)"
+                        [disabled]="saving || (editingMeetingId !== null && editingMeetingId !== meeting.id)"
+                        [attr.aria-label]="'Edit ' + (meeting.name || 'meeting')"
+                        [attr.title]="'Edit ' + (meeting.name || 'meeting')">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"></path></svg>
+                      </button>
+                    }
+                    <button class="icon-button danger" type="button" (click)="removeMeeting(meeting)" [disabled]="saving"
+                      [attr.aria-label]="'Delete ' + (meeting.name || 'meeting')"
+                      [attr.title]="'Delete ' + (meeting.name || 'meeting')">
+                      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"></path></svg>
+                    </button>
                   </td>
                 </tr>
               } @empty {
@@ -104,6 +148,8 @@ export class MeetingsComponent implements OnInit {
   meetingRaces: RaceRecord[] = [];
   eventId: number | null = null;
   meetingId: number | null = null;
+  editingMeetingId: number | null = null;
+  meetingDraft = { name: '', fromDate: '', toDate: '' };
   newMeeting: Partial<MeetingRecord> = {};
   saving = false;
   error = '';
@@ -131,6 +177,7 @@ export class MeetingsComponent implements OnInit {
     this.races = [];
     this.meetingRaces = [];
     this.meetingId = null;
+    this.cancelEditing();
     this.newMeeting = {};
     if (!this.eventId) return;
     this.api.getMeetings(this.eventId).subscribe({
@@ -178,12 +225,12 @@ export class MeetingsComponent implements OnInit {
   }
 
   updateMeeting(meeting: MeetingRecord): void {
-    if (!this.eventId) return;
+    if (!this.eventId || this.editingMeetingId !== meeting.id) return;
     const eventId = this.eventId;
     const fields: Array<[string, string]> = [
-      ['name', meeting.name ?? ''],
-      ['from_date', formatDate(meeting.fromDate) ?? meeting.fromDate],
-      ['to_date', formatDate(meeting.toDate) ?? meeting.toDate]
+      ['name', this.meetingDraft.name],
+      ['from_date', formatDate(this.meetingDraft.fromDate) ?? this.meetingDraft.fromDate],
+      ['to_date', formatDate(this.meetingDraft.toDate) ?? this.meetingDraft.toDate]
     ];
     this.clearMessages();
     this.saving = true;
@@ -191,6 +238,8 @@ export class MeetingsComponent implements OnInit {
     const saveNext = (): void => {
       const field = fields[index];
       if (!field) {
+        this.meetings = this.meetings.map(item => item.id === meeting.id ? { ...item, ...this.meetingDraft } : item);
+        this.cancelEditing();
         this.notice = 'Meeting updated.';
         this.saving = false;
         this.refresh();
@@ -204,11 +253,27 @@ export class MeetingsComponent implements OnInit {
     saveNext();
   }
 
+  startEditing(meeting: MeetingRecord): void {
+    this.clearMessages();
+    this.editingMeetingId = meeting.id;
+    this.meetingDraft = {
+      name: meeting.name ?? '',
+      fromDate: meeting.fromDate,
+      toDate: meeting.toDate
+    };
+  }
+
+  cancelEditing(): void {
+    this.editingMeetingId = null;
+    this.meetingDraft = { name: '', fromDate: '', toDate: '' };
+  }
+
   removeMeeting(meeting: MeetingRecord): void {
     if (!this.eventId || !window.confirm(`Delete "${meeting.name || 'this meeting'}"?`)) return;
     this.clearMessages();
     this.api.deleteMeeting(this.eventId, meeting.id).subscribe({
       next: () => {
+        if (this.editingMeetingId === meeting.id) this.cancelEditing();
         this.meetings = this.meetings.filter(item => item.id !== meeting.id);
         if (this.meetingId === meeting.id) {
           this.meetingId = null;

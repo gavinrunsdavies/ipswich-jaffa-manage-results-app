@@ -12,6 +12,9 @@ import { ApiService, formatDate } from '../services/api.service';
 interface DistanceOption { id: number; text: string; }
 interface CourseTypeOption { id: number; description: string; }
 type RaceField = [string, unknown];
+type RaceEditDraft = Pick<RaceRecord,
+  'eventId' | 'description' | 'courseNumber' | 'conditions' | 'venue' |
+  'countryCode' | 'county' | 'area' | 'courseTypeId' | 'distanceId' | 'isGrandPrixRace'>;
 
 @Component({
   standalone: true,
@@ -93,79 +96,145 @@ type RaceField = [string, unknown];
             <ng-container matColumnDef="event">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Event</th>
               <td mat-cell *matCellDef="let race">
-                <app-searchable-select [name]="'event' + race.id" [options]="eventOptions"
-                  [(ngModel)]="race.eventId" [ariaLabel]="'Event for race ' + race.id" placeholder="Type an event"></app-searchable-select>
+                @if (editingRaceId === race.id) {
+                  <app-searchable-select [name]="'event' + race.id" [options]="eventOptions"
+                    [(ngModel)]="raceDraft.eventId" [ariaLabel]="'Event for race ' + race.id"
+                    placeholder="Type an event" [disabled]="saving"></app-searchable-select>
+                } @else {
+                  <span class="table-value">{{ eventName(race.eventId) }}</span>
+                }
               </td>
             </ng-container>
             <ng-container matColumnDef="description">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Description</th>
-              <td mat-cell *matCellDef="let race"><input [name]="'description' + race.id" [(ngModel)]="race.description" aria-label="Race description"></td>
+              <td mat-cell *matCellDef="let race">
+                @if (editingRaceId === race.id) {
+                  <input [name]="'description' + race.id" [(ngModel)]="raceDraft.description" aria-label="Race description" [disabled]="saving">
+                } @else {
+                  <span class="table-value">{{ race.description || '—' }}</span>
+                }
+              </td>
             </ng-container>
             <ng-container matColumnDef="date">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Date</th>
-              <td mat-cell *matCellDef="let race">{{ race.date }}</td>
+              <td mat-cell *matCellDef="let race"><span class="table-value">{{ race.date }}</span></td>
             </ng-container>
             <ng-container matColumnDef="courseType">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Course type</th>
               <td mat-cell *matCellDef="let race">
-                <select [name]="'courseType' + race.id" [(ngModel)]="race.courseTypeId" aria-label="Course type">
-                  @for (type of courseTypes; track type.id) { <option [ngValue]="type.id">{{ type.description }}</option> }
-                </select>
+                @if (editingRaceId === race.id) {
+                  <select [name]="'courseType' + race.id" [(ngModel)]="raceDraft.courseTypeId" aria-label="Course type" [disabled]="saving">
+                    @for (type of courseTypes; track type.id) { <option [ngValue]="type.id">{{ type.description }}</option> }
+                  </select>
+                } @else {
+                  <span class="table-value">{{ courseTypeName(race.courseTypeId) }}</span>
+                }
               </td>
             </ng-container>
             <ng-container matColumnDef="courseNumber">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Course no.</th>
-              <td mat-cell *matCellDef="let race"><input [name]="'courseNumber' + race.id" [(ngModel)]="race.courseNumber"></td>
+              <td mat-cell *matCellDef="let race">
+                @if (editingRaceId === race.id) {
+                  <input [name]="'courseNumber' + race.id" [(ngModel)]="raceDraft.courseNumber" aria-label="Course number" [disabled]="saving">
+                } @else {
+                  <span class="table-value">{{ race.courseNumber || '—' }}</span>
+                }
+              </td>
             </ng-container>
             <ng-container matColumnDef="countyArea">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>County / area</th>
               <td mat-cell *matCellDef="let race">
-                <app-searchable-select [name]="'county' + race.id" [options]="countyOptions"
-                  [(ngModel)]="race.county" [ariaLabel]="'County for race ' + race.id"
-                  [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a county"></app-searchable-select>
-                <app-searchable-select [name]="'area' + race.id" [options]="areaOptions"
-                  [(ngModel)]="race.area" [ariaLabel]="'Area for race ' + race.id"
-                  [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type an area"></app-searchable-select>
+                @if (editingRaceId === race.id) {
+                  <app-searchable-select [name]="'county' + race.id" [options]="countyOptions"
+                    [(ngModel)]="raceDraft.county" [ariaLabel]="'County for race ' + race.id"
+                    [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a county" [disabled]="saving"></app-searchable-select>
+                  <app-searchable-select [name]="'area' + race.id" [options]="areaOptions"
+                    [(ngModel)]="raceDraft.area" [ariaLabel]="'Area for race ' + race.id"
+                    [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type an area" [disabled]="saving"></app-searchable-select>
+                } @else {
+                  <span class="table-value">{{ countyAreaName(race) }}</span>
+                }
               </td>
             </ng-container>
             <ng-container matColumnDef="country">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Country</th>
               <td mat-cell *matCellDef="let race">
-                <app-searchable-select [name]="'country' + race.id" [options]="countryOptions"
-                  [(ngModel)]="race.countryCode" [ariaLabel]="'Country for race ' + race.id"
-                  [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a country"></app-searchable-select>
+                @if (editingRaceId === race.id) {
+                  <app-searchable-select [name]="'country' + race.id" [options]="countryOptions"
+                    [(ngModel)]="raceDraft.countryCode" [ariaLabel]="'Country for race ' + race.id"
+                    [allowEmpty]="true" [emptyValue]="''" emptyLabel="Not set" placeholder="Type a country" [disabled]="saving"></app-searchable-select>
+                } @else {
+                  <span class="table-value">{{ countryName(race.countryCode) }}</span>
+                }
               </td>
             </ng-container>
             <ng-container matColumnDef="conditionsVenue">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Conditions / venue</th>
               <td mat-cell *matCellDef="let race">
-                <input [name]="'conditions' + race.id" [(ngModel)]="race.conditions" placeholder="Conditions">
-                <input [name]="'venue' + race.id" [(ngModel)]="race.venue" placeholder="Venue">
+                @if (editingRaceId === race.id) {
+                  <input [name]="'conditions' + race.id" [(ngModel)]="raceDraft.conditions" placeholder="Conditions" [disabled]="saving">
+                  <input [name]="'venue' + race.id" [(ngModel)]="raceDraft.venue" placeholder="Venue" [disabled]="saving">
+                } @else {
+                  <span class="table-value">{{ conditionsVenueName(race) }}</span>
+                }
               </td>
             </ng-container>
             <ng-container matColumnDef="distance">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Distance</th>
               <td mat-cell *matCellDef="let race">
-                <select [name]="'distance' + race.id" [(ngModel)]="race.distanceId" aria-label="Distance">
-                  <option [ngValue]="undefined">Not set</option>
-                  @for (distance of distances; track distance.id) { <option [ngValue]="distance.id">{{ distance.text }}</option> }
-                </select>
+                @if (editingRaceId === race.id) {
+                  <select [name]="'distance' + race.id" [(ngModel)]="raceDraft.distanceId" aria-label="Distance" [disabled]="saving">
+                    <option [ngValue]="undefined">Not set</option>
+                    @for (distance of distances; track distance.id) { <option [ngValue]="distance.id">{{ distance.text }}</option> }
+                  </select>
+                } @else {
+                  <span class="table-value">{{ distanceName(race.distanceId) }}</span>
+                }
               </td>
             </ng-container>
             <ng-container matColumnDef="grandPrix">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Grand Prix</th>
-              <td mat-cell *matCellDef="let race"><input [name]="'grandPrix' + race.id" [(ngModel)]="race.isGrandPrixRace" type="checkbox" aria-label="Grand Prix race"></td>
+              <td mat-cell *matCellDef="let race">
+                @if (editingRaceId === race.id) {
+                  <input [name]="'grandPrix' + race.id" [(ngModel)]="raceDraft.isGrandPrixRace" type="checkbox" aria-label="Grand Prix race" [disabled]="saving">
+                } @else {
+                  <span class="table-value">{{ race.isGrandPrixRace ? 'Yes' : 'No' }}</span>
+                }
+              </td>
             </ng-container>
             <ng-container matColumnDef="results">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>Results</th>
-              <td mat-cell *matCellDef="let race">{{ race.count }}</td>
+              <td mat-cell *matCellDef="let race"><span class="table-value">{{ race.count }}</span></td>
             </ng-container>
             <ng-container matColumnDef="actions">
               <th mat-header-cell *matHeaderCellDef>Actions</th>
               <td mat-cell *matCellDef="let race" class="actions">
-                <button class="small-button" type="button" (click)="updateRace(race)" [disabled]="saving">Save</button>
-                <button class="secondary small-button" type="button" (click)="copyRace(race)">Copy</button>
-                <button class="danger small-button" type="button" (click)="removeRace(race)" [disabled]="saving || race.count > 0">Delete</button>
+                @if (editingRaceId === race.id) {
+                  <button class="icon-button" type="button" (click)="updateRace(race)" [disabled]="saving"
+                    [attr.aria-label]="'Save changes to ' + race.description" [attr.title]="'Save changes to ' + race.description">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
+                  </button>
+                  <button class="icon-button" type="button" (click)="cancelEditing()" [disabled]="saving"
+                    [attr.aria-label]="'Cancel editing ' + race.description" [attr.title]="'Cancel editing ' + race.description">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+                  </button>
+                } @else {
+                  <button class="icon-button" type="button" (click)="startEditing(race)"
+                    [disabled]="saving || (editingRaceId !== null && editingRaceId !== race.id)"
+                    [attr.aria-label]="'Edit ' + race.description" [attr.title]="'Edit ' + race.description">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"></path></svg>
+                  </button>
+                }
+                <button class="icon-button" type="button" (click)="copyRace(race)" [disabled]="saving || editingRaceId !== null"
+                  [attr.aria-label]="'Copy ' + race.description" [attr.title]="'Copy ' + race.description">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8V4h12v12h-4M4 8h12v12H4z"></path></svg>
+                </button>
+                <button class="icon-button danger" type="button" (click)="removeRace(race)"
+                  [disabled]="saving || race.count > 0"
+                  [attr.aria-label]="race.count > 0 ? 'Cannot delete ' + race.description + ' because it has results' : 'Delete ' + race.description"
+                  [attr.title]="race.count > 0 ? 'Cannot delete a race with results' : 'Delete ' + race.description">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"></path></svg>
+                </button>
               </td>
             </ng-container>
             <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
@@ -195,6 +264,18 @@ export class RacesComponent implements OnInit {
   countyOptions: SearchableOption[] = [];
   areaOptions: SearchableOption[] = [];
   selectedEventId: number | null = null;
+  editingRaceId: number | null = null;
+  raceDraft: RaceEditDraft = {
+    eventId: 0,
+    description: '',
+    courseNumber: '',
+    conditions: '',
+    venue: '',
+    countryCode: '',
+    county: '',
+    area: '',
+    isGrandPrixRace: false
+  };
   raceQuery = '';
   newRace: Partial<RaceRecord> = {};
   saving = false;
@@ -256,6 +337,7 @@ export class RacesComponent implements OnInit {
   }
 
   eventChanged(): void {
+    this.cancelEditing();
     this.clearForm();
     this.races = [];
     this.dataSource.data = [];
@@ -292,18 +374,20 @@ export class RacesComponent implements OnInit {
   }
 
   updateRace(race: RaceRecord): void {
+    if (this.editingRaceId !== race.id) return;
+    const updatedRace = { ...race, ...this.raceDraft };
     const fields: RaceField[] = [
-      ['event_id', race.eventId],
-      ['description', race.description],
-      ['courseNumber', race.courseNumber ?? ''],
-      ['conditions', race.conditions ?? ''],
-      ['venue', race.venue ?? ''],
-      ['county', race.county ?? ''],
-      ['area', race.area ?? ''],
-      ['country_code', race.countryCode ?? ''],
-      ['distance_id', race.distanceId ?? 0],
-      ['course_type_id', race.courseTypeId ?? 0],
-      ['grand_prix', race.isGrandPrixRace ? 1 : 0]
+      ['event_id', updatedRace.eventId],
+      ['description', updatedRace.description],
+      ['courseNumber', updatedRace.courseNumber ?? ''],
+      ['conditions', updatedRace.conditions ?? ''],
+      ['venue', updatedRace.venue ?? ''],
+      ['county', updatedRace.county ?? ''],
+      ['area', updatedRace.area ?? ''],
+      ['country_code', updatedRace.countryCode ?? ''],
+      ['distance_id', updatedRace.distanceId ?? 0],
+      ['course_type_id', updatedRace.courseTypeId ?? 0],
+      ['grand_prix', updatedRace.isGrandPrixRace ? 1 : 0]
     ];
     this.clearMessages();
     this.saving = true;
@@ -312,13 +396,48 @@ export class RacesComponent implements OnInit {
       toArray()
     ).subscribe({
       next: () => {
+        this.races = this.races.map(item => item.id === race.id ? updatedRace : item);
         this.dataSource.data = [...this.races];
+        this.cancelEditing();
         this.notice = 'Race updated.';
         this.saving = false;
         this.refresh();
       },
       error: error => this.showError(error)
     });
+  }
+
+  startEditing(race: RaceRecord): void {
+    this.clearMessages();
+    this.editingRaceId = race.id;
+    this.raceDraft = {
+      eventId: race.eventId,
+      description: race.description,
+      courseNumber: race.courseNumber ?? '',
+      conditions: race.conditions ?? '',
+      venue: race.venue ?? '',
+      countryCode: race.countryCode ?? '',
+      county: race.county ?? '',
+      area: race.area ?? '',
+      courseTypeId: race.courseTypeId,
+      distanceId: race.distanceId,
+      isGrandPrixRace: race.isGrandPrixRace ?? false
+    };
+  }
+
+  cancelEditing(): void {
+    this.editingRaceId = null;
+    this.raceDraft = {
+      eventId: this.selectedEventId ?? 0,
+      description: '',
+      courseNumber: '',
+      conditions: '',
+      venue: '',
+      countryCode: '',
+      county: '',
+      area: '',
+      isGrandPrixRace: false
+    };
   }
 
   copyRace(race: RaceRecord): void {
@@ -343,6 +462,7 @@ export class RacesComponent implements OnInit {
     this.clearMessages();
     this.api.deleteRace(race.eventId, race.id).subscribe({
       next: () => {
+        if (this.editingRaceId === race.id) this.cancelEditing();
         this.races = this.races.filter(item => item.id !== race.id);
         this.dataSource.data = this.races;
         this.notice = 'Race deleted.';
@@ -366,6 +486,30 @@ export class RacesComponent implements OnInit {
   applyRaceFilter(query: string): void {
     this.dataSource.filter = query.trim().toLocaleLowerCase();
     this.dataSource.paginator?.firstPage();
+  }
+
+  eventName(eventId: number): string {
+    return this.events.find(event => event.id === eventId)?.name ?? '—';
+  }
+
+  courseTypeName(courseTypeId?: number): string {
+    return this.courseTypes.find(type => type.id === courseTypeId)?.description ?? '—';
+  }
+
+  distanceName(distanceId?: number): string {
+    return this.distances.find(distance => distance.id === distanceId)?.text ?? '—';
+  }
+
+  countryName(countryCode?: string): string {
+    return this.countryOptions.find(option => option.value === countryCode)?.label ?? countryCode ?? '—';
+  }
+
+  countyAreaName(race: RaceRecord): string {
+    return [race.county, race.area].filter(Boolean).join(' / ') || '—';
+  }
+
+  conditionsVenueName(race: RaceRecord): string {
+    return [race.conditions, race.venue].filter(Boolean).join(' / ') || '—';
   }
 
   private raceFilterText(race: RaceRecord): string {

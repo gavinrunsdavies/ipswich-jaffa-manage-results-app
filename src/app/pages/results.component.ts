@@ -16,6 +16,14 @@ interface ImportedResult {
   info?: string;
   team?: number;
 }
+interface ResultEditDraft {
+  eventId: number | null;
+  raceId: number | null;
+  position: number | null | undefined;
+  result: string;
+  team: number | null | undefined;
+  info: string;
+}
 
 @Component({
   standalone: true,
@@ -154,24 +162,82 @@ interface ImportedResult {
             @for (result of filteredResults; track result.id) {
               <tr>
                 <td>
-                  <app-searchable-select [name]="'resultEvent' + result.id"
-                    [options]="eventOptions" [ngModel]="result.eventId" (ngModelChange)="loadResultRaces(result, $event)"
-                    [ariaLabel]="'Event for result ' + result.id" placeholder="Type an event"></app-searchable-select>
+                  @if (editingResultId === result.id) {
+                    <app-searchable-select [name]="'resultEvent' + result.id"
+                      [options]="eventOptions" [ngModel]="resultDraft.eventId"
+                      (ngModelChange)="changeDraftResultEvent(result, $event)" [disabled]="saving"
+                      [ariaLabel]="'Event for result ' + result.id" placeholder="Type an event"></app-searchable-select>
+                  } @else {
+                    <span class="table-value">{{ eventName(result.eventId, result.eventName) }}</span>
+                  }
                 </td>
                 <td>
-                  <app-searchable-select [name]="'resultRace' + result.id"
-                    [options]="resultRaceOptionsByEvent[result.eventId] ?? []" [ngModel]="result.raceId"
-                    (focusin)="loadResultRaces(result, result.eventId)" (ngModelChange)="updateResultRace(result, $event)"
-                    [ariaLabel]="'Race for result ' + result.id" placeholder="Type a race"></app-searchable-select>
-                  <span class="help">{{ raceName(result) }}</span>
+                  @if (editingResultId === result.id) {
+                    <app-searchable-select [name]="'resultRace' + result.id"
+                      [options]="resultDraft.eventId === null ? [] : resultRaceOptionsByEvent[resultDraft.eventId] ?? []"
+                      [(ngModel)]="resultDraft.raceId" (focusin)="loadDraftResultRaces(result)" [disabled]="saving"
+                      [ariaLabel]="'Race for result ' + result.id" placeholder="Type a race"></app-searchable-select>
+                  } @else {
+                    <span class="table-value">{{ raceName(result) }}</span>
+                  }
                 </td>
-                <td>{{ result.date }}</td>
-                <td>{{ runnerName(result) }}</td>
-                <td><input [name]="'position' + result.id" [(ngModel)]="result.position" type="number" (blur)="updateResult(result, 'position', result.position)"></td>
-                <td><input [name]="'time' + result.id" [(ngModel)]="result.result" (blur)="updateResult(result, 'result', result.result)"></td>
-                <td><input [name]="'team' + result.id" [(ngModel)]="result.team" type="number" (blur)="updateResult(result, 'scoring_team', result.team)"></td>
-                <td><input [name]="'info' + result.id" [(ngModel)]="result.info" (blur)="updateResult(result, 'info', result.info)"></td>
-                <td><button class="danger small-button" type="button" (click)="removeResult(result)">Delete</button></td>
+                <td><span class="table-value">{{ result.date }}</span></td>
+                <td><span class="table-value">{{ runnerName(result) }}</span></td>
+                <td>
+                  @if (editingResultId === result.id) {
+                    <input [name]="'position' + result.id" [(ngModel)]="resultDraft.position" type="number" aria-label="Position" [disabled]="saving">
+                  } @else {
+                    <span class="table-value">{{ result.position ?? '—' }}</span>
+                  }
+                </td>
+                <td>
+                  @if (editingResultId === result.id) {
+                    <input [name]="'time' + result.id" [(ngModel)]="resultDraft.result" aria-label="Result" [disabled]="saving">
+                  } @else {
+                    <span class="table-value">{{ result.result || '—' }}</span>
+                  }
+                </td>
+                <td>
+                  @if (editingResultId === result.id) {
+                    <input [name]="'team' + result.id" [(ngModel)]="resultDraft.team" type="number" aria-label="Team" [disabled]="saving">
+                  } @else {
+                    <span class="table-value">{{ result.team ?? '—' }}</span>
+                  }
+                </td>
+                <td>
+                  @if (editingResultId === result.id) {
+                    <input [name]="'info' + result.id" [(ngModel)]="resultDraft.info" aria-label="Info" [disabled]="saving">
+                  } @else {
+                    <span class="table-value">{{ result.info || '—' }}</span>
+                  }
+                </td>
+                <td class="actions">
+                  @if (editingResultId === result.id) {
+                    <button class="icon-button" type="button" (click)="saveResultEdits(result)"
+                      [disabled]="saving || !resultDraft.eventId || !resultDraft.raceId"
+                      [attr.aria-label]="'Save changes to result for ' + runnerName(result)"
+                      [attr.title]="'Save changes to result for ' + runnerName(result)">
+                      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
+                    </button>
+                    <button class="icon-button" type="button" (click)="cancelEditingResult()" [disabled]="saving"
+                      [attr.aria-label]="'Cancel editing result for ' + runnerName(result)"
+                      [attr.title]="'Cancel editing result for ' + runnerName(result)">
+                      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+                    </button>
+                  } @else {
+                    <button class="icon-button" type="button" (click)="startEditingResult(result)"
+                      [disabled]="saving || (editingResultId !== null && editingResultId !== result.id)"
+                      [attr.aria-label]="'Edit result for ' + runnerName(result)"
+                      [attr.title]="'Edit result for ' + runnerName(result)">
+                      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"></path></svg>
+                    </button>
+                  }
+                  <button class="icon-button danger" type="button" (click)="removeResult(result)" [disabled]="saving"
+                    [attr.aria-label]="'Delete result for ' + runnerName(result)"
+                    [attr.title]="'Delete result for ' + runnerName(result)">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"></path></svg>
+                  </button>
+                </td>
               </tr>
             } @empty {
               <tr><td class="empty" colspan="9">No results found.</td></tr>
@@ -207,6 +273,8 @@ export class ResultsComponent implements OnInit {
   matchedResults: ImportedResult[] = [];
   query = '';
   search: { eventId?: number; fromDate?: string; toDate?: string; numberOfResults?: number } = {};
+  editingResultId: number | null = null;
+  resultDraft: ResultEditDraft = { eventId: null, raceId: null, position: null, result: '', team: null, info: '' };
   saving = false;
   error = '';
   notice = '';
@@ -393,35 +461,102 @@ export class ResultsComponent implements OnInit {
     });
   }
 
-  updateResult(result: ResultRecord, field: string, value: unknown): void {
-    if (value === undefined || value === null) return;
-    if (field !== 'result') {
-      this.saveResultField(result, field, value);
-      return;
-    }
+  startEditingResult(result: ResultRecord): void {
+    this.clearMessages();
+    this.editingResultId = result.id;
+    this.resultDraft = {
+      eventId: result.eventId,
+      raceId: result.raceId,
+      position: result.position ?? null,
+      result: result.result ?? '',
+      team: result.team ?? null,
+      info: result.info ?? ''
+    };
+    this.loadResultRaces(result, result.eventId);
+  }
 
-    const race = this.raceForResult(result);
+  cancelEditingResult(): void {
+    this.editingResultId = null;
+    this.resultDraft = { eventId: null, raceId: null, position: null, result: '', team: null, info: '' };
+  }
+
+  changeDraftResultEvent(result: ResultRecord, eventId: number | null): void {
+    this.resultDraft.eventId = eventId;
+    this.resultDraft.raceId = null;
+    if (eventId !== null) this.loadResultRaces(result, eventId);
+  }
+
+  loadDraftResultRaces(result: ResultRecord): void {
+    if (this.resultDraft.eventId !== null) {
+      this.loadResultRaces(result, this.resultDraft.eventId);
+    }
+  }
+
+  saveResultEdits(result: ResultRecord): void {
+    const eventId = this.resultDraft.eventId;
+    const raceId = this.resultDraft.raceId;
+    if (this.editingResultId !== result.id || eventId === null || raceId === null) return;
+
+    const race = this.resultRaceChoices[result.id]?.find(item => item.id === raceId) ??
+      this.resultRacesByEvent[eventId]?.find(item => item.id === raceId);
     if (race) {
-      this.saveResultField(result, field, this.normalizeResultValue(value, race));
+      this.persistResultEdits(result, race, { ...this.resultDraft });
       return;
     }
 
-    this.api.getRaces(result.eventId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.api.getRaces(eventId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: races => {
-        this.cacheResultRaces(result.eventId, races);
-        const resultRace = races.find(item => item.id === result.raceId);
-        if (!resultRace) {
-          this.showError(new Error(`Unable to find race ${result.raceId} for result ${result.id}.`));
+        this.cacheResultRaces(eventId, races);
+        this.resultRaceChoices[result.id] = races;
+        const selectedRace = races.find(item => item.id === raceId);
+        if (!selectedRace) {
+          this.showError(new Error(`Unable to find race ${raceId} for result ${result.id}.`));
           return;
         }
-        this.saveResultField(result, field, this.normalizeResultValue(value, resultRace));
+        this.persistResultEdits(result, selectedRace, { ...this.resultDraft });
       },
       error: error => this.showError(error)
     });
   }
 
-  private saveResultField(result: ResultRecord, field: string, value: unknown): void {
-    this.api.updateResult(result.id, field, value).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+  private persistResultEdits(result: ResultRecord, race: RaceRecord, draft: ResultEditDraft): void {
+    const updates: Array<[string, unknown]> = [];
+    if (race.id !== result.raceId) updates.push(['race_id', race.id]);
+    if (draft.position !== (result.position ?? null)) updates.push(['position', draft.position]);
+    const normalizedResult = draft.result ? this.normalizeResultValue(draft.result, race) : '';
+    if (normalizedResult !== (result.result ?? '')) updates.push(['result', normalizedResult]);
+    if (draft.team !== (result.team ?? null)) updates.push(['scoring_team', draft.team]);
+    if (draft.info !== (result.info ?? '')) updates.push(['info', draft.info]);
+
+    if (!updates.length) {
+      this.cancelEditingResult();
+      return;
+    }
+
+    this.clearMessages();
+    this.saving = true;
+    from(updates).pipe(
+      concatMap(([field, value]) => this.api.updateResult(result.id, field, value)),
+      toArray(),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: () => {
+        const updatedResult: ResultRecord = {
+          ...result,
+          eventId: race.eventId,
+          raceId: race.id,
+          date: race.date,
+          raceDescription: race.description,
+          position: draft.position ?? undefined,
+          result: draft.result || undefined,
+          team: draft.team ?? undefined,
+          info: draft.info || undefined
+        };
+        this.results = this.results.map(item => item.id === result.id ? updatedResult : item);
+        this.cancelEditingResult();
+        this.notice = 'Result updated.';
+        this.saving = false;
+      },
       error: error => this.showError(error)
     });
   }
@@ -444,7 +579,6 @@ export class ResultsComponent implements OnInit {
   }
 
   loadResultRaces(result: ResultRecord, eventId: number): void {
-    result.eventId = eventId;
     delete this.resultRaceChoices[result.id];
     const cachedRaces = this.resultRacesByEvent[eventId];
     if (cachedRaces) {
@@ -460,27 +594,12 @@ export class ResultsComponent implements OnInit {
     });
   }
 
-  updateResultRace(result: ResultRecord, raceId: number): void {
-    const race = this.resultRaceChoices[result.id]?.find(item => item.id === raceId);
-    if (!race) return;
-    this.clearMessages();
-    this.api.updateResult(result.id, 'race_id', raceId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        result.raceId = raceId;
-        result.eventId = race.eventId;
-        result.date = race.date;
-        result.raceDescription = race.description;
-        this.notice = 'Result race updated.';
-      },
-      error: error => this.showError(error)
-    });
-  }
-
   removeResult(result: ResultRecord): void {
     if (!window.confirm(`Delete the result for ${this.runnerName(result)}?`)) return;
     this.clearMessages();
     this.api.deleteResult(result.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        if (this.editingResultId === result.id) this.cancelEditingResult();
         this.results = this.results.filter(item => item.id !== result.id);
         this.notice = 'Result deleted.';
       },

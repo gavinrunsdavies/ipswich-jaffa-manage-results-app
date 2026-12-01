@@ -51,7 +51,12 @@ import { ApiService, formatDate } from '../services/api.service';
           <ng-container matColumnDef="name">
             <th mat-header-cell *matHeaderCellDef mat-sort-header>Name</th>
             <td mat-cell *matCellDef="let runner">
-              <input [name]="'runnerName' + runner.id" [(ngModel)]="runner.name">
+              @if (editingRunnerId === runner.id) {
+                <input [name]="'runnerName' + runner.id" [(ngModel)]="editDraftName"
+                  aria-label="Runner name" required minlength="2" [disabled]="saving">
+              } @else {
+                <span class="table-value">{{ runner.name }}</span>
+              }
             </td>
           </ng-container>
           <ng-container matColumnDef="gender">
@@ -65,8 +70,29 @@ import { ApiService, formatDate } from '../services/api.service';
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef>Actions</th>
             <td mat-cell *matCellDef="let runner" class="actions">
-              <button class="small-button" type="button" (click)="updateRunner(runner)" [disabled]="saving">Save</button>
-              <button class="danger small-button" type="button" (click)="removeRunner(runner)" [disabled]="saving || (runner.count ?? 0) > 0">Delete</button>
+              @if (editingRunnerId === runner.id) {
+                <button class="icon-button" type="button" (click)="updateRunner(runner)"
+                  [disabled]="saving || editDraftName.trim().length < 2"
+                  [attr.aria-label]="'Save changes to ' + runner.name" [attr.title]="'Save changes to ' + runner.name">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
+                </button>
+                <button class="icon-button" type="button" (click)="cancelEditing()" [disabled]="saving"
+                  [attr.aria-label]="'Cancel editing ' + runner.name" [attr.title]="'Cancel editing ' + runner.name">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+                </button>
+              } @else {
+                <button class="icon-button" type="button" (click)="startEditing(runner)"
+                  [disabled]="saving || (editingRunnerId !== null && editingRunnerId !== runner.id)"
+                  [attr.aria-label]="'Edit ' + runner.name" [attr.title]="'Edit ' + runner.name">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"></path></svg>
+                </button>
+              }
+              <button class="icon-button danger" type="button" (click)="removeRunner(runner)"
+                [disabled]="saving || (runner.count ?? 0) > 0"
+                [attr.aria-label]="(runner.count ?? 0) > 0 ? 'Cannot delete ' + runner.name + ' because they have results' : 'Delete ' + runner.name"
+                [attr.title]="(runner.count ?? 0) > 0 ? 'Cannot delete a runner with results' : 'Delete ' + runner.name">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"></path></svg>
+              </button>
             </td>
           </ng-container>
           <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
@@ -85,6 +111,8 @@ export class RunnersComponent implements OnInit {
   genders: Array<{ id: number | string; description: string }> = [];
   newRunner: Partial<RunnerRecord> = { name: '', sexId: '' };
   query = '';
+  editingRunnerId: number | null = null;
+  editDraftName = '';
   saving = false;
   error = '';
   notice = '';
@@ -151,11 +179,15 @@ export class RunnersComponent implements OnInit {
   }
 
   updateRunner(runner: RunnerRecord): void {
+    if (this.editingRunnerId !== runner.id) return;
     this.clearMessages();
     this.saving = true;
-    this.api.updateRunner(runner.id, 'name', runner.name).subscribe({
+    const updatedName = this.editDraftName;
+    this.api.updateRunner(runner.id, 'name', updatedName).subscribe({
       next: () => {
+        this.runners = this.runners.map(item => item.id === runner.id ? { ...item, name: updatedName } : item);
         this.dataSource.data = [...this.runners];
+        this.cancelEditing();
         this.notice = 'Runner updated.';
         this.saving = false;
         this.refresh();
@@ -164,11 +196,23 @@ export class RunnersComponent implements OnInit {
     });
   }
 
+  startEditing(runner: RunnerRecord): void {
+    this.clearMessages();
+    this.editingRunnerId = runner.id;
+    this.editDraftName = runner.name;
+  }
+
+  cancelEditing(): void {
+    this.editingRunnerId = null;
+    this.editDraftName = '';
+  }
+
   removeRunner(runner: RunnerRecord): void {
     if ((runner.count ?? 0) > 0 || !window.confirm(`Delete "${runner.name}"?`)) return;
     this.clearMessages();
     this.api.deleteRunner(runner.id).subscribe({
       next: () => {
+        if (this.editingRunnerId === runner.id) this.cancelEditing();
         this.runners = this.runners.filter(item => item.id !== runner.id);
         this.dataSource.data = this.runners;
         this.notice = 'Runner deleted.';

@@ -40,13 +40,21 @@ import { ApiService } from '../services/api.service';
           <ng-container matColumnDef="name">
             <th mat-header-cell *matHeaderCellDef mat-sort-header>Name</th>
             <td mat-cell *matCellDef="let event">
-              <input [name]="'eventName' + event.id" [(ngModel)]="event.name" aria-label="Event name">
+              @if (editingEventId === event.id) {
+                <input [name]="'eventName' + event.id" [(ngModel)]="editDraft.name" aria-label="Event name" required minlength="2" [disabled]="saving">
+              } @else {
+                <span class="table-value">{{ event.name }}</span>
+              }
             </td>
           </ng-container>
           <ng-container matColumnDef="website">
             <th mat-header-cell *matHeaderCellDef mat-sort-header>Website URL</th>
             <td mat-cell *matCellDef="let event">
-              <input [name]="'eventWebsite' + event.id" [(ngModel)]="event.website" type="url" aria-label="Event website">
+              @if (editingEventId === event.id) {
+                <input [name]="'eventWebsite' + event.id" [(ngModel)]="editDraft.website" type="url" aria-label="Event website" [disabled]="saving">
+              } @else {
+                <span class="table-value">{{ event.website || '—' }}</span>
+              }
             </td>
           </ng-container>
           <ng-container matColumnDef="count">
@@ -56,8 +64,27 @@ import { ApiService } from '../services/api.service';
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef>Actions</th>
             <td mat-cell *matCellDef="let event" class="actions">
-              <button class="small-button" type="button" (click)="updateEvent(event)">Save</button>
-              <button class="danger small-button" type="button" (click)="removeEvent(event)" [disabled]="event.count > 0">Delete</button>
+              @if (editingEventId === event.id) {
+                <button class="icon-button" type="button" (click)="updateEvent(event)" [disabled]="saving || editDraft.name.trim().length < 2"
+                  [attr.aria-label]="'Save changes to ' + event.name" [attr.title]="'Save changes to ' + event.name">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
+                </button>
+                <button class="icon-button" type="button" (click)="cancelEditing()" [disabled]="saving"
+                  [attr.aria-label]="'Cancel editing ' + event.name" [attr.title]="'Cancel editing ' + event.name">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+                </button>
+              } @else {
+                <button class="icon-button" type="button" (click)="startEditing(event)"
+                  [disabled]="saving || (editingEventId !== null && editingEventId !== event.id)"
+                  [attr.aria-label]="'Edit ' + event.name" [attr.title]="'Edit ' + event.name">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"></path></svg>
+                </button>
+              }
+              <button class="icon-button danger" type="button" (click)="removeEvent(event)" [disabled]="saving || event.count > 0"
+                [attr.aria-label]="event.count > 0 ? 'Cannot delete ' + event.name + ' because it has results' : 'Delete ' + event.name"
+                [attr.title]="event.count > 0 ? 'Cannot delete an event with results' : 'Delete ' + event.name">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"></path></svg>
+              </button>
             </td>
           </ng-container>
           <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
@@ -98,6 +125,8 @@ export class EventsComponent implements OnInit {
   query = '';
   fromEventId: number | null = null;
   toEventId: number | null = null;
+  editingEventId: number | null = null;
+  editDraft = { name: '', website: '' };
   saving = false;
   error = '';
   notice = '';
@@ -163,12 +192,16 @@ export class EventsComponent implements OnInit {
   }
 
   updateEvent(event: EventRecord): void {
+    if (this.editingEventId !== event.id) return;
     this.clearMessages();
     this.saving = true;
-    this.api.updateEvent(event.id, 'name', event.name).subscribe({
-      next: () => this.api.updateEvent(event.id, 'website', event.website ?? '').subscribe({
+    const updatedEvent = { ...event, ...this.editDraft };
+    this.api.updateEvent(event.id, 'name', updatedEvent.name).subscribe({
+      next: () => this.api.updateEvent(event.id, 'website', updatedEvent.website).subscribe({
         next: () => {
+          this.events = this.events.map(item => item.id === event.id ? updatedEvent : item);
           this.dataSource.data = [...this.events];
+          this.cancelEditing();
           this.notice = 'Event updated.';
           this.saving = false;
           this.refresh();
@@ -179,11 +212,23 @@ export class EventsComponent implements OnInit {
     });
   }
 
+  startEditing(event: EventRecord): void {
+    this.clearMessages();
+    this.editingEventId = event.id;
+    this.editDraft = { name: event.name, website: event.website ?? '' };
+  }
+
+  cancelEditing(): void {
+    this.editingEventId = null;
+    this.editDraft = { name: '', website: '' };
+  }
+
   removeEvent(event: EventRecord): void {
     if (event.count > 0 || !window.confirm(`Delete "${event.name}"?`)) return;
     this.clearMessages();
     this.api.deleteEvent(event.id).subscribe({
       next: () => {
+        if (this.editingEventId === event.id) this.cancelEditing();
         this.events = this.events.filter(item => item.id !== event.id);
         this.dataSource.data = this.events;
         this.notice = 'Event deleted.';

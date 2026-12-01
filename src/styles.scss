@@ -120,6 +120,22 @@ input[type="file"] { padding: .45rem; }
 .danger { color: #fff; background: #a93630; }
 .danger:hover { background: #bd4038; }
 .small-button { padding: .38rem .62rem; font-size: .82rem; }
+.icon-button {
+  display: inline-grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  padding: .5rem;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  color: var(--text);
+  background: transparent;
+}
+.icon-button svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.icon-button:hover { border-color: #e8811255; color: var(--orange); background: #e881121f; }
+.icon-button.danger { color: #ffb4a9; background: transparent; }
+.icon-button.danger:hover { border-color: #a9363080; color: #ffd3cf; background: #a9363033; }
+.icon-button:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 .link-button { padding: .45rem; }
 .alert { margin: .8rem 0; border: 1px solid; border-radius: 7px; padding: .8rem .9rem; }
 .error { border-color: #733b36; color: #ffd3cf; background: #321b19; }
@@ -171,6 +187,7 @@ table:not(.mat-mdc-table) td select { min-width: 90px; padding: .45rem; }
 .mat-mdc-paginator { border-top: 1px solid var(--border); color: var(--text); background: var(--surface); }
 .mat-mdc-paginator .mat-mdc-icon-button { color: var(--text); }
 .mat-sort-header-arrow { color: var(--orange); }
+.table-value { display: block; min-height: 2.5rem; padding: .6rem .7rem; overflow-wrap: anywhere; }
 .empty { padding: 1.4rem; color: var(--muted); text-align: center; }
 .inline-form { display: flex; align-items: end; flex-wrap: wrap; gap: .7rem; }
 .inline-form label { min-width: 170px; flex: 1; }
@@ -179,6 +196,8 @@ table:not(.mat-mdc-table) td select { min-width: 90px; padding: .45rem; }
 .help { font-size: .84rem; }
 .row-unmatched { background: #321b19; }
 .actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+td.actions { display: table-cell; white-space: nowrap; }
+td.actions > button + button { margin-inline-start: .35rem; }
 
 @media (max-width: 900px) {
   .topbar { padding: .75rem 1rem; }

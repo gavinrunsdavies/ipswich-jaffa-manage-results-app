@@ -1,8 +1,11 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { concatMap, from, toArray } from 'rxjs';
 import { MonthlyWinners, RunnerOfMonthRecord, RunnerRecord } from '../models';
 import { ApiService } from '../services/api.service';
+
+type WinnerCategory = 'girls' | 'boys' | 'ladies' | 'men';
 
 interface WinnerMonthView {
   year: number;
@@ -84,19 +87,64 @@ interface WinnerMonthView {
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Year</th><th>Month</th><th>Girls</th><th>Boys</th><th>Ladies</th><th>Men</th></tr></thead>
+          <thead><tr><th>Year</th><th>Month</th><th>Girls</th><th>Boys</th><th>Ladies</th><th>Men</th><th>Actions</th></tr></thead>
           <tbody>
             @for (winner of filteredWinners; track winner.year + '-' + winner.month) {
               <tr>
-                <td>{{ winner.year }}</td>
-                <td>{{ monthName(winner.month) }}</td>
-                <td><input [name]="'girls' + winner.year + winner.month" list="female-runner-options" [ngModel]="runnerName(winner.girls.runnerId)" (ngModelChange)="selectPreviousWinner(winner, 'girls', $event)" placeholder="Type a name"></td>
-                <td><input [name]="'boys' + winner.year + winner.month" list="male-runner-options" [ngModel]="runnerName(winner.boys.runnerId)" (ngModelChange)="selectPreviousWinner(winner, 'boys', $event)" placeholder="Type a name"></td>
-                <td><input [name]="'ladies' + winner.year + winner.month" list="female-runner-options" [ngModel]="runnerName(winner.ladies.runnerId)" (ngModelChange)="selectPreviousWinner(winner, 'ladies', $event)" placeholder="Type a name"></td>
-                <td><input [name]="'men' + winner.year + winner.month" list="male-runner-options" [ngModel]="runnerName(winner.men.runnerId)" (ngModelChange)="selectPreviousWinner(winner, 'men', $event)" placeholder="Type a name"></td>
+                <td><span class="table-value">{{ winner.year }}</span></td>
+                <td><span class="table-value">{{ monthName(winner.month) }}</span></td>
+                <td>
+                  @if (editingWinnerKey === winnerKey(winner)) {
+                    <input [name]="'girls' + winner.year + winner.month" list="female-runner-options" [(ngModel)]="winnerDraft.girls" placeholder="Type a name" [disabled]="saving">
+                  } @else {
+                    <span class="table-value">{{ runnerName(winner.girls.runnerId) || '—' }}</span>
+                  }
+                </td>
+                <td>
+                  @if (editingWinnerKey === winnerKey(winner)) {
+                    <input [name]="'boys' + winner.year + winner.month" list="male-runner-options" [(ngModel)]="winnerDraft.boys" placeholder="Type a name" [disabled]="saving">
+                  } @else {
+                    <span class="table-value">{{ runnerName(winner.boys.runnerId) || '—' }}</span>
+                  }
+                </td>
+                <td>
+                  @if (editingWinnerKey === winnerKey(winner)) {
+                    <input [name]="'ladies' + winner.year + winner.month" list="female-runner-options" [(ngModel)]="winnerDraft.ladies" placeholder="Type a name" [disabled]="saving">
+                  } @else {
+                    <span class="table-value">{{ runnerName(winner.ladies.runnerId) || '—' }}</span>
+                  }
+                </td>
+                <td>
+                  @if (editingWinnerKey === winnerKey(winner)) {
+                    <input [name]="'men' + winner.year + winner.month" list="male-runner-options" [(ngModel)]="winnerDraft.men" placeholder="Type a name" [disabled]="saving">
+                  } @else {
+                    <span class="table-value">{{ runnerName(winner.men.runnerId) || '—' }}</span>
+                  }
+                </td>
+                <td class="actions">
+                  @if (editingWinnerKey === winnerKey(winner)) {
+                    <button class="icon-button" type="button" (click)="savePreviousWinnerEdits(winner)" [disabled]="saving"
+                      [attr.aria-label]="'Save changes to winners for ' + monthName(winner.month) + ' ' + winner.year"
+                      [attr.title]="'Save changes to winners for ' + monthName(winner.month) + ' ' + winner.year">
+                      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>
+                    </button>
+                    <button class="icon-button" type="button" (click)="cancelEditingWinner()" [disabled]="saving"
+                      [attr.aria-label]="'Cancel editing winners for ' + monthName(winner.month) + ' ' + winner.year"
+                      [attr.title]="'Cancel editing winners for ' + monthName(winner.month) + ' ' + winner.year">
+                      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+                    </button>
+                  } @else {
+                    <button class="icon-button" type="button" (click)="startEditingWinner(winner)"
+                      [disabled]="saving || (editingWinnerKey !== null && editingWinnerKey !== winnerKey(winner))"
+                      [attr.aria-label]="'Edit winners for ' + monthName(winner.month) + ' ' + winner.year"
+                      [attr.title]="'Edit winners for ' + monthName(winner.month) + ' ' + winner.year">
+                      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"></path></svg>
+                    </button>
+                  }
+                </td>
               </tr>
             } @empty {
-              <tr><td class="empty" colspan="6">No winners found.</td></tr>
+              <tr><td class="empty" colspan="7">No winners found.</td></tr>
             }
           </tbody>
         </table>
@@ -127,6 +175,8 @@ export class RunnerOfMonthComponent implements OnInit {
   emailSource = '';
   customEmail = '';
   query = '';
+  editingWinnerKey: string | null = null;
+  winnerDraft = { girls: '', boys: '', ladies: '', men: '' };
   saving = false;
   error = '';
   notice = '';
@@ -179,35 +229,73 @@ export class RunnerOfMonthComponent implements OnInit {
     });
   }
 
-  updateWinner(winner: WinnerMonthView, category: 'girls' | 'boys' | 'ladies' | 'men', runnerId: number | null): void {
-    if (!runnerId) return;
-    const current = winner[category];
-    this.clearMessages();
-    this.saving = true;
-    const request = current.winner_id
-      ? this.api.updateRunnerWinner(current.winner_id, runnerId)
-      : this.api.saveRunnerWinners({ year: winner.year, month: winner.month, [category]: runnerId });
-    request.subscribe({
-      next: () => {
-        current.runnerId = runnerId;
-        this.notice = 'Winner updated.';
-        this.saving = false;
-        this.refresh();
-      },
-      error: error => this.showError(error)
-    });
-  }
-
   selectNewWinner(category: 'men' | 'women' | 'boys' | 'girls', name: string): void {
     const runner = this.findCategoryRunner(category, name);
     this.newWinners[category] = runner?.id ?? null;
   }
 
-  selectPreviousWinner(winner: WinnerMonthView, category: 'girls' | 'boys' | 'ladies' | 'men', name: string): void {
-    const runner = this.findCategoryRunner(category, name);
-    if (runner) {
-      this.updateWinner(winner, category, runner.id);
+  startEditingWinner(winner: WinnerMonthView): void {
+    this.clearMessages();
+    this.editingWinnerKey = this.winnerKey(winner);
+    this.winnerDraft = {
+      girls: this.runnerName(winner.girls.runnerId),
+      boys: this.runnerName(winner.boys.runnerId),
+      ladies: this.runnerName(winner.ladies.runnerId),
+      men: this.runnerName(winner.men.runnerId)
+    };
+  }
+
+  cancelEditingWinner(): void {
+    this.editingWinnerKey = null;
+    this.winnerDraft = { girls: '', boys: '', ladies: '', men: '' };
+  }
+
+  savePreviousWinnerEdits(winner: WinnerMonthView): void {
+    if (this.editingWinnerKey !== this.winnerKey(winner)) return;
+    const categories: WinnerCategory[] = ['girls', 'boys', 'ladies', 'men'];
+    const changes: Array<{ category: WinnerCategory; record: RunnerOfMonthRecord; runnerId: number }> = [];
+    for (const category of categories) {
+      const current = winner[category];
+      const name = this.winnerDraft[category].trim();
+      if (name === this.runnerName(current.runnerId).trim()) continue;
+      if (!name) {
+        this.showError(new Error('Removing an existing winner is not supported.'));
+        return;
+      }
+      const runner = this.findCategoryRunner(category, name);
+      if (!runner) {
+        this.showError(new Error(`Select a valid ${category} runner from the suggestions.`));
+        return;
+      }
+      changes.push({ category, record: current, runnerId: runner.id });
     }
+
+    if (!changes.length) {
+      this.cancelEditingWinner();
+      return;
+    }
+
+    this.clearMessages();
+    this.saving = true;
+    from(changes).pipe(
+      concatMap(({ category, record, runnerId }) => record.winner_id
+        ? this.api.updateRunnerWinner(record.winner_id, runnerId)
+        : this.api.saveRunnerWinners({ year: winner.year, month: winner.month, [category]: runnerId })),
+      toArray()
+    ).subscribe({
+      next: () => {
+        this.cancelEditingWinner();
+        this.notice = 'Previous winners updated.';
+        this.saving = false;
+        this.refresh();
+        this.reloadWinners();
+      },
+      error: error => this.showError(error)
+    });
+  }
+
+  winnerKey(winner: WinnerMonthView): string {
+    return `${winner.year}-${winner.month}`;
   }
 
   sendNominations(): void {
