@@ -41,7 +41,7 @@ interface WinnerMonthView {
                 @for (option of months; track option.id) { <option [ngValue]="option.id">{{ option.text }}</option> }
               </select></label>
               <label>Men<input name="men" list="male-runner-options" [ngModel]="runnerName(newWinners.men)" (ngModelChange)="selectNewWinner('men', $event)" placeholder="Type a runner name"></label>
-              <label>Ladies<input name="women" list="female-runner-options" [ngModel]="runnerName(newWinners.women)" (ngModelChange)="selectNewWinner('women', $event)" placeholder="Type a runner name"></label>
+              <label>Ladies<input name="ladies" list="female-runner-options" [ngModel]="runnerName(newWinners.ladies)" (ngModelChange)="selectNewWinner('ladies', $event)" placeholder="Type a runner name"></label>
               <label>Boys<input name="boys" list="male-runner-options" [ngModel]="runnerName(newWinners.boys)" (ngModelChange)="selectNewWinner('boys', $event)" placeholder="Type a runner name"></label>
               <label>Girls<input name="girls" list="female-runner-options" [ngModel]="runnerName(newWinners.girls)" (ngModelChange)="selectNewWinner('girls', $event)" placeholder="Type a runner name"></label>
             </div>
@@ -169,8 +169,8 @@ export class RunnerOfMonthComponent extends PageState implements OnInit {
   month = new Date().getMonth();
   emailYear = new Date().getFullYear();
   emailMonth = new Date().getMonth();
-  newWinners: { men: number | null; women: number | null; boys: number | null; girls: number | null } = {
-    men: null, women: null, boys: null, girls: null
+  newWinners: { men: number | null; ladies: number | null; boys: number | null; girls: number | null } = {
+    men: null, ladies: null, boys: null, girls: null
   };
   emailSource = '';
   customEmail = '';
@@ -210,12 +210,12 @@ export class RunnerOfMonthComponent extends PageState implements OnInit {
       year: this.year,
       month: this.month,
       men: this.newWinners.men,
-      women: this.newWinners.women,
+      ladies: this.newWinners.ladies,
       boys: this.newWinners.boys,
       girls: this.newWinners.girls
     }).subscribe({
       next: () => {
-        this.newWinners = { men: null, women: null, boys: null, girls: null };
+        this.newWinners = { men: null, ladies: null, boys: null, girls: null };
         this.notice = 'Runner of the Month winners submitted.';
         this.refresh();
         this.reloadWinners();
@@ -224,7 +224,7 @@ export class RunnerOfMonthComponent extends PageState implements OnInit {
     });
   }
 
-  selectNewWinner(category: 'men' | 'women' | 'boys' | 'girls', name: string): void {
+  selectNewWinner(category: 'men' | 'ladies' | 'boys' | 'girls', name: string): void {
     const runner = this.findCategoryRunner(category, name);
     this.newWinners[category] = runner?.id ?? null;
   }
