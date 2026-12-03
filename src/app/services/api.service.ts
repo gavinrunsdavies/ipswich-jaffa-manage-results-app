@@ -9,8 +9,7 @@ import {
   ResultRecord,
   RunnerRecord
 } from '../models';
-
-type ApiRaceRecord = Omit<RaceRecord, 'isGrandPrixRace'> & { isGrandPrixRace?: unknown };
+import { normalizeRace, type ApiRaceRecord } from '../results-utils';
 
 export const WORDPRESS_API_ROOT = 'https://www.ipswichjaffa.org.uk/wp-json/';
 export const API_BASE_URL = `${WORDPRESS_API_ROOT}ipswich-jaffa-api/`;
@@ -25,7 +24,7 @@ export class ApiService {
   getEvents(): Observable<EventRecord[]> { return this.http.get<EventRecord[]>(`${this.apiUrl}events`); }
   getRaces(eventId: number): Observable<RaceRecord[]> {
     return this.http.get<ApiRaceRecord[]>(`${this.apiUrl}events/${eventId}/races`).pipe(
-      map(races => races.map(race => this.normalizeRace(race)))
+      map(races => races.map(normalizeRace))
     );
   }
   getDistances(): Observable<Array<{ id: number; text: string }>> { return this.http.get<Array<{ id: number; text: string }>>(`${this.apiUrl}distances`); }
@@ -48,7 +47,7 @@ export class ApiService {
   getMeetings(eventId: number): Observable<MeetingRecord[]> { return this.http.get<MeetingRecord[]>(`${this.apiUrl}events/${eventId}/meetings`); }
   getMeetingRaces(eventId: number, meetingId: number): Observable<RaceRecord[]> {
     return this.http.get<ApiRaceRecord[]>(`${this.apiUrl}events/${eventId}/meetings/${meetingId}/races`).pipe(
-      map(races => races.map(race => this.normalizeRace(race)))
+      map(races => races.map(normalizeRace))
     );
   }
   getRunnerWinners(): Observable<MonthlyWinners[]> { return this.http.get<MonthlyWinners[]>(`${this.apiV3Url}runnerofthemonth/winners`); }
@@ -61,7 +60,7 @@ export class ApiService {
 
   saveRace(race: Partial<RaceRecord>): Observable<RaceRecord> {
     return this.http.post<ApiRaceRecord>(`${this.apiUrl}races`, { race }).pipe(
-      map(savedRace => this.normalizeRace(savedRace))
+      map(normalizeRace)
     );
   }
   deleteRace(eventId: number, raceId: number): Observable<unknown> { return this.http.delete(`${this.apiUrl}events/${eventId}/race/${raceId}`); }
@@ -111,12 +110,6 @@ export class ApiService {
     return error instanceof Error ? error.message : 'An unexpected error occurred.';
   }
 
-  private normalizeRace(race: ApiRaceRecord): RaceRecord {
-    const value = race.isGrandPrixRace;
-    const isGrandPrixRace = value === true || value === 1 ||
-      (typeof value === 'string' && ['1', 'true'].includes(value.trim().toLowerCase()));
-    return { ...race, isGrandPrixRace };
-  }
 }
 
 export function formatDate(value: string | Date | undefined): string | undefined {

@@ -16,11 +16,12 @@ npm start
 
 The development server is available at `http://localhost:4200/`.
 
-## Build and lint
+## Build, test and lint
 
 ```sh
 npm run build
 npm run build:production
+npm test
 npm run lint
 ```
 
@@ -48,5 +49,5 @@ GitHub Actions deploys the static production build over FTP:
 
 Each GitHub environment (`Test JAFFA` and `Live JAFFA`) must define the
 `FtpServerPassword` secret. The workflows install from `package-lock.json`,
-run lint, build the production app, and then upload `dist/angular22/browser/`.
+run tests and lint, build the production app, and then upload `dist/angular22/browser/`.
 The build base href matches the WordPress plugin directory used by each site.

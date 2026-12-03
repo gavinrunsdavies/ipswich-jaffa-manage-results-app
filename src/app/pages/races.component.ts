@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit, ViewChild } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatSort, MatSortModule } from '@angular/material/sort';
@@ -7,7 +7,8 @@ import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { concatMap, from, toArray } from 'rxjs';
 import { EventRecord, RaceRecord, CountryRecord } from '../models';
 import { SearchableOption, SearchableSelectComponent } from '../searchable-select.component';
-import { ApiService, formatDate } from '../services/api.service';
+import { PageState } from '../page-state';
+import { formatDate } from '../services/api.service';
 
 interface DistanceOption { id: number; text: string; }
 interface CourseTypeOption { id: number; description: string; }
@@ -249,7 +250,7 @@ type RaceEditDraft = Pick<RaceRecord,
     </section>
   `
 })
-export class RacesComponent implements OnInit {
+export class RacesComponent extends PageState implements OnInit {
   readonly displayedColumns = [
     'event', 'description', 'date', 'courseType', 'courseNumber', 'countyArea',
     'country', 'conditionsVenue', 'distance', 'grandPrix', 'results', 'actions'
@@ -278,11 +279,8 @@ export class RacesComponent implements OnInit {
   };
   raceQuery = '';
   newRace: Partial<RaceRecord> = {};
-  saving = false;
-  error = '';
-  notice = '';
-
-  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {
+  constructor() {
+    super();
     this.dataSource.filterPredicate = (race, filter) => this.raceFilterText(race).includes(filter);
     this.dataSource.sortingDataAccessor = (race, column) => {
       switch (column) {
@@ -458,29 +456,25 @@ export class RacesComponent implements OnInit {
   }
 
   removeRace(race: RaceRecord): void {
-    if (race.count > 0 || !window.confirm(`Delete "${race.description}"?`)) return;
-    this.clearMessages();
-    this.api.deleteRace(race.eventId, race.id).subscribe({
-      next: () => {
-        if (this.editingRaceId === race.id) this.cancelEditing();
-        this.races = this.races.filter(item => item.id !== race.id);
-        this.dataSource.data = this.races;
-        this.notice = 'Race deleted.';
-        this.refresh();
-      },
-      error: error => this.showError(error)
+    if (race.count > 0) return;
+    this.confirmDialog.confirm({
+      title: 'Delete race?',
+      message: `Delete "${race.description}"?`,
+      confirmText: 'Delete'
+    }).subscribe(confirmed => {
+      if (!confirmed) return;
+      this.clearMessages();
+      this.api.deleteRace(race.eventId, race.id).subscribe({
+        next: () => {
+          if (this.editingRaceId === race.id) this.cancelEditing();
+          this.races = this.races.filter(item => item.id !== race.id);
+          this.dataSource.data = this.races;
+          this.notice = 'Race deleted.';
+          this.refresh();
+        },
+        error: error => this.showError(error)
+      });
     });
-  }
-
-  private showError(error: unknown): void {
-    this.error = this.api.errorMessage(error);
-    this.saving = false;
-    this.refresh();
-  }
-
-  private clearMessages(): void {
-    this.error = '';
-    this.notice = '';
   }
 
   applyRaceFilter(query: string): void {
@@ -531,7 +525,4 @@ export class RacesComponent implements OnInit {
     return text.toLocaleLowerCase();
   }
 
-  private refresh(): void {
-    this.changeDetector.detectChanges();
-  }
 }

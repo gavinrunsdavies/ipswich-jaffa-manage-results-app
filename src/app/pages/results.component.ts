@@ -5,7 +5,9 @@ import { FormsModule } from '@angular/forms';
 import { concatMap, from, tap, toArray } from 'rxjs';
 import { EventRecord, RaceRecord, ResultRecord, RunnerRecord } from '../models';
 import { SearchableOption, SearchableSelectComponent } from '../searchable-select.component';
-import { ApiService, formatDate } from '../services/api.service';
+import { PageState } from '../page-state';
+import { findUniqueRunnerByName, normalizeResultTime } from '../results-utils';
+import { formatDate } from '../services/api.service';
 
 type ImportField = 'Name' | 'Position' | 'Time' | 'Info';
 interface ImportedResult {
@@ -248,7 +250,7 @@ interface ResultEditDraft {
     </section>
   `
 })
-export class ResultsComponent implements OnInit {
+export class ResultsComponent extends PageState implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   readonly Math = Math;
   readonly importFields: ImportField[] = ['Name', 'Position', 'Time', 'Info'];
@@ -275,12 +277,6 @@ export class ResultsComponent implements OnInit {
   search: { eventId?: number; fromDate?: string; toDate?: string; numberOfResults?: number } = {};
   editingResultId: number | null = null;
   resultDraft: ResultEditDraft = { eventId: null, raceId: null, position: null, result: '', team: null, info: '' };
-  saving = false;
-  error = '';
-  notice = '';
-
-  constructor(private readonly api: ApiService) {}
-
   get selectedRace(): RaceRecord | undefined {
     return this.races.find(race => race.id === this.raceId);
   }
@@ -398,7 +394,7 @@ export class ResultsComponent implements OnInit {
     const infoIndex = this.importMatchedFields.indexOf('Info');
     this.matchedResults = this.importedData.map(row => {
       const runnerName = row[nameIndex]?.trim() ?? '';
-      const runner = this.runners.find(item => this.normalizeName(item.name) === this.normalizeName(runnerName));
+      const runner = findUniqueRunnerByName(runnerName, this.runners);
       const position = positionIndex >= 0 ? Number.parseInt(row[positionIndex] ?? '', 10) : undefined;
       return {
         runnerName,
@@ -523,7 +519,7 @@ export class ResultsComponent implements OnInit {
     const updates: Array<[string, unknown]> = [];
     if (race.id !== result.raceId) updates.push(['race_id', race.id]);
     if (draft.position !== (result.position ?? null)) updates.push(['position', draft.position]);
-    const normalizedResult = draft.result ? this.normalizeResultValue(draft.result, race) : '';
+    const normalizedResult = normalizeResultTime(draft.result, race.resultMeasurementUnitTypeId) ?? '';
     if (normalizedResult !== (result.result ?? '')) updates.push(['result', normalizedResult]);
     if (draft.team !== (result.team ?? null)) updates.push(['scoring_team', draft.team]);
     if (draft.info !== (result.info ?? '')) updates.push(['info', draft.info]);
@@ -572,12 +568,6 @@ export class ResultsComponent implements OnInit {
     this.resultRaceOptionsByEvent[eventId] = this.toRaceOptions(races);
   }
 
-  private normalizeResultValue(value: unknown, race: RaceRecord): unknown {
-    return race.resultMeasurementUnitTypeId === 1 && String(value).length === 5
-      ? `00:${value}`
-      : value;
-  }
-
   loadResultRaces(result: ResultRecord, eventId: number): void {
     delete this.resultRaceChoices[result.id];
     const cachedRaces = this.resultRacesByEvent[eventId];
@@ -595,15 +585,21 @@ export class ResultsComponent implements OnInit {
   }
 
   removeResult(result: ResultRecord): void {
-    if (!window.confirm(`Delete the result for ${this.runnerName(result)}?`)) return;
-    this.clearMessages();
-    this.api.deleteResult(result.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        if (this.editingResultId === result.id) this.cancelEditingResult();
-        this.results = this.results.filter(item => item.id !== result.id);
-        this.notice = 'Result deleted.';
-      },
-      error: error => this.showError(error)
+    this.confirmDialog.confirm({
+      title: 'Delete result?',
+      message: `Delete the result for "${this.runnerName(result)}"?`,
+      confirmText: 'Delete'
+    }).subscribe(confirmed => {
+      if (!confirmed) return;
+      this.clearMessages();
+      this.api.deleteResult(result.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          if (this.editingResultId === result.id) this.cancelEditingResult();
+          this.results = this.results.filter(item => item.id !== result.id);
+          this.notice = 'Result deleted.';
+        },
+        error: error => this.showError(error)
+      });
     });
   }
 
@@ -635,15 +631,7 @@ export class ResultsComponent implements OnInit {
   private resultPayload(item: ImportedResult, imported: boolean): Partial<ResultRecord> {
     const race = this.selectedRace;
     if (!race || !this.eventId) return {};
-    let result = item.result;
-    if (result && race.resultMeasurementUnitTypeId === 1 && imported) {
-      const parts = result.split(':');
-      if (parts.length === 1) result = `00:00:${this.padTime(parts[0])}`;
-      else if (parts.length === 2) result = `00:${this.padTime(parts[0])}:${this.padTime(parts[1])}`;
-      else if (parts.length === 3) result = parts.map(part => this.padTime(part)).join(':');
-    } else if (result && race.resultMeasurementUnitTypeId === 1 && result.length === 5) {
-      result = `00:${result}`;
-    }
+    const result = normalizeResultTime(item.result, race.resultMeasurementUnitTypeId, imported);
     return {
       eventId: this.eventId,
       raceId: race.id,
@@ -656,24 +644,6 @@ export class ResultsComponent implements OnInit {
       courseId: race.courseId ?? 0,
       isGrandPrixResult: race.isGrandPrixRace ?? 0
     };
-  }
-
-  private padTime(part: string): string {
-    return part.padStart(2, '0');
-  }
-
-  private normalizeName(name: string): string {
-    return name.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
-  }
-
-  private showError(error: unknown): void {
-    this.error = this.api.errorMessage(error);
-    this.saving = false;
-  }
-
-  private clearMessages(): void {
-    this.error = '';
-    this.notice = '';
   }
 
 }

@@ -1,4 +1,6 @@
 import { bootstrapApplication } from '@angular/platform-browser';
+import { DialogModule } from '@angular/cdk/dialog';
+import { importProvidersFrom } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { AppComponent } from './app/app.component';
@@ -7,6 +9,7 @@ import { authorizationInterceptor } from './app/services/authorization.intercept
 
 bootstrapApplication(AppComponent, {
   providers: [
+    importProvidersFrom(DialogModule),
     provideHttpClient(withInterceptors([authorizationInterceptor])),
     provideRouter(routes)
   ]

@@ -1,9 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { concatMap, from, toArray } from 'rxjs';
 import { MonthlyWinners, RunnerOfMonthRecord, RunnerRecord } from '../models';
-import { ApiService } from '../services/api.service';
+import { PageState } from '../page-state';
 
 type WinnerCategory = 'girls' | 'boys' | 'ladies' | 'men';
 
@@ -152,7 +152,7 @@ interface WinnerMonthView {
     </section>
   `
 })
-export class RunnerOfMonthComponent implements OnInit {
+export class RunnerOfMonthComponent extends PageState implements OnInit {
   readonly months = [
     { id: 0, text: 'January' }, { id: 1, text: 'February' }, { id: 2, text: 'March' },
     { id: 3, text: 'April' }, { id: 4, text: 'May' }, { id: 5, text: 'June' },
@@ -177,12 +177,7 @@ export class RunnerOfMonthComponent implements OnInit {
   query = '';
   editingWinnerKey: string | null = null;
   winnerDraft = { girls: '', boys: '', ladies: '', men: '' };
-  saving = false;
-  error = '';
-  notice = '';
   private runnerNamesById = new Map<number, string>();
-
-  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {}
 
   get filteredWinners(): WinnerMonthView[] {
     const query = this.query.trim().toLocaleLowerCase();
@@ -387,18 +382,4 @@ export class RunnerOfMonthComponent implements OnInit {
     });
   }
 
-  private showError(error: unknown): void {
-    this.error = this.api.errorMessage(error);
-    this.saving = false;
-    this.refresh();
-  }
-
-  private clearMessages(): void {
-    this.error = '';
-    this.notice = '';
-  }
-
-  private refresh(): void {
-    this.changeDetector.detectChanges();
-  }
 }

@@ -1,8 +1,8 @@
-import { ChangeDetectorRef, Component } from '@angular/core';
+import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
-import { ApiService } from '../services/api.service';
+import { PageState } from '../page-state';
 
 @Component({
   standalone: true,
@@ -27,24 +27,22 @@ import { ApiService } from '../services/api.service';
     </section>
   `
 })
-export class LoginComponent {
+export class LoginComponent extends PageState {
   username = '';
   password = '';
   loading = false;
-  error = '';
 
   constructor(
     private readonly auth: AuthService,
-    private readonly api: ApiService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
-    private readonly changeDetector: ChangeDetectorRef
+    private readonly router: Router
   ) {
+    super();
     if (auth.user()) void router.navigate(['/']);
   }
 
   login(): void {
-    this.error = '';
+    this.clearMessages();
     this.loading = true;
     this.auth.login(this.username, this.password).subscribe({
       next: () => {
@@ -52,9 +50,8 @@ export class LoginComponent {
         void this.router.navigateByUrl(returnUrl?.startsWith('/') ? returnUrl : '/');
       },
       error: error => {
-        this.error = this.api.errorMessage(error);
         this.loading = false;
-        this.changeDetector.detectChanges();
+        this.showError(error);
       },
       complete: () => {
         this.loading = false;

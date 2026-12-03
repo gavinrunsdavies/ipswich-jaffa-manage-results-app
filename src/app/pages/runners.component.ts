@@ -1,11 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit, ViewChild } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatSort, MatSortModule } from '@angular/material/sort';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { RunnerRecord } from '../models';
-import { ApiService, formatDate } from '../services/api.service';
+import { PageState } from '../page-state';
+import { formatDate } from '../services/api.service';
 
 @Component({
   standalone: true,
@@ -104,7 +105,7 @@ import { ApiService, formatDate } from '../services/api.service';
     </section>
   `
 })
-export class RunnersComponent implements OnInit {
+export class RunnersComponent extends PageState implements OnInit {
   readonly displayedColumns = ['name', 'gender', 'dateOfBirth', 'actions'];
   readonly dataSource = new MatTableDataSource<RunnerRecord>([]);
   runners: RunnerRecord[] = [];
@@ -113,10 +114,6 @@ export class RunnersComponent implements OnInit {
   query = '';
   editingRunnerId: number | null = null;
   editDraftName = '';
-  saving = false;
-  error = '';
-  notice = '';
-
   @ViewChild(MatSort) set sort(sort: MatSort | undefined) {
     this.dataSource.sort = sort ?? null;
   }
@@ -129,7 +126,8 @@ export class RunnersComponent implements OnInit {
     return this.dataSource.filteredData;
   }
 
-  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {
+  constructor() {
+    super();
     this.dataSource.filterPredicate = (runner, filter) =>
       `${runner.name} ${runner.sex ?? this.genderName(runner.sexId)} ${runner.dateOfBirth}`
         .toLocaleLowerCase().includes(filter);
@@ -208,17 +206,24 @@ export class RunnersComponent implements OnInit {
   }
 
   removeRunner(runner: RunnerRecord): void {
-    if ((runner.count ?? 0) > 0 || !window.confirm(`Delete "${runner.name}"?`)) return;
-    this.clearMessages();
-    this.api.deleteRunner(runner.id).subscribe({
-      next: () => {
-        if (this.editingRunnerId === runner.id) this.cancelEditing();
-        this.runners = this.runners.filter(item => item.id !== runner.id);
-        this.dataSource.data = this.runners;
-        this.notice = 'Runner deleted.';
-        this.refresh();
-      },
-      error: error => this.showError(error)
+    if ((runner.count ?? 0) > 0) return;
+    this.confirmDialog.confirm({
+      title: 'Delete runner?',
+      message: `Delete "${runner.name}"?`,
+      confirmText: 'Delete'
+    }).subscribe(confirmed => {
+      if (!confirmed) return;
+      this.clearMessages();
+      this.api.deleteRunner(runner.id).subscribe({
+        next: () => {
+          if (this.editingRunnerId === runner.id) this.cancelEditing();
+          this.runners = this.runners.filter(item => item.id !== runner.id);
+          this.dataSource.data = this.runners;
+          this.notice = 'Runner deleted.';
+          this.refresh();
+        },
+        error: error => this.showError(error)
+      });
     });
   }
 
@@ -241,18 +246,4 @@ export class RunnersComponent implements OnInit {
     return parts.length === 3 ? new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).toDateString() : value;
   }
 
-  private showError(error: unknown): void {
-    this.error = this.api.errorMessage(error);
-    this.saving = false;
-    this.refresh();
-  }
-
-  private clearMessages(): void {
-    this.error = '';
-    this.notice = '';
-  }
-
-  private refresh(): void {
-    this.changeDetector.detectChanges();
-  }
 }

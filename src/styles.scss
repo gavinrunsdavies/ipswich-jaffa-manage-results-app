@@ -136,6 +136,8 @@ input[type="file"] { padding: .45rem; }
 .icon-button.danger { color: #ffb4a9; background: transparent; }
 .icon-button.danger:hover { border-color: #a9363080; color: #ffd3cf; background: #a9363033; }
 .icon-button:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.confirm-dialog-panel { width: min(32rem, calc(100vw - 2rem)); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 12px 36px #000b; }
+.confirm-dialog-backdrop { background: rgb(0 0 0 / 70%); }
 .link-button { padding: .45rem; }
 .alert { margin: .8rem 0; border: 1px solid; border-radius: 7px; padding: .8rem .9rem; }
 .error { border-color: #733b36; color: #ffd3cf; background: #321b19; }

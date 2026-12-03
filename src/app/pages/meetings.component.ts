@@ -1,9 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { EventRecord, MeetingRecord, RaceRecord } from '../models';
 import { SearchableOption, SearchableSelectComponent } from '../searchable-select.component';
-import { ApiService, formatDate } from '../services/api.service';
+import { PageState } from '../page-state';
+import { formatDate } from '../services/api.service';
 
 @Component({
   standalone: true,
@@ -140,7 +141,7 @@ import { ApiService, formatDate } from '../services/api.service';
     }
   `
 })
-export class MeetingsComponent implements OnInit {
+export class MeetingsComponent extends PageState implements OnInit {
   events: EventRecord[] = [];
   eventOptions: SearchableOption[] = [];
   meetings: MeetingRecord[] = [];
@@ -151,12 +152,6 @@ export class MeetingsComponent implements OnInit {
   editingMeetingId: number | null = null;
   meetingDraft = { name: '', fromDate: '', toDate: '' };
   newMeeting: Partial<MeetingRecord> = {};
-  saving = false;
-  error = '';
-  notice = '';
-
-  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {}
-
   get availableRaces(): RaceRecord[] {
     return this.races.filter(race => !race.meetingId || Number(race.meetingId) === 0);
   }
@@ -269,20 +264,28 @@ export class MeetingsComponent implements OnInit {
   }
 
   removeMeeting(meeting: MeetingRecord): void {
-    if (!this.eventId || !window.confirm(`Delete "${meeting.name || 'this meeting'}"?`)) return;
-    this.clearMessages();
-    this.api.deleteMeeting(this.eventId, meeting.id).subscribe({
-      next: () => {
-        if (this.editingMeetingId === meeting.id) this.cancelEditing();
-        this.meetings = this.meetings.filter(item => item.id !== meeting.id);
-        if (this.meetingId === meeting.id) {
-          this.meetingId = null;
-          this.meetingRaces = [];
-        }
-        this.notice = 'Meeting deleted.';
-        this.refresh();
-      },
-      error: error => this.showError(error)
+    const eventId = this.eventId;
+    if (!eventId) return;
+    this.confirmDialog.confirm({
+      title: 'Delete meeting?',
+      message: `Delete "${meeting.name || 'this meeting'}"?`,
+      confirmText: 'Delete'
+    }).subscribe(confirmed => {
+      if (!confirmed) return;
+      this.clearMessages();
+      this.api.deleteMeeting(eventId, meeting.id).subscribe({
+        next: () => {
+          if (this.editingMeetingId === meeting.id) this.cancelEditing();
+          this.meetings = this.meetings.filter(item => item.id !== meeting.id);
+          if (this.meetingId === meeting.id) {
+            this.meetingId = null;
+            this.meetingRaces = [];
+          }
+          this.notice = 'Meeting deleted.';
+          this.refresh();
+        },
+        error: error => this.showError(error)
+      });
     });
   }
 
@@ -311,18 +314,4 @@ export class MeetingsComponent implements OnInit {
     });
   }
 
-  private showError(error: unknown): void {
-    this.error = this.api.errorMessage(error);
-    this.saving = false;
-    this.refresh();
-  }
-
-  private clearMessages(): void {
-    this.error = '';
-    this.notice = '';
-  }
-
-  private refresh(): void {
-    this.changeDetector.detectChanges();
-  }
 }

@@ -1,11 +1,11 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit, ViewChild } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatSort, MatSortModule } from '@angular/material/sort';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { EventRecord } from '../models';
-import { ApiService } from '../services/api.service';
+import { PageState } from '../page-state';
 
 @Component({
   standalone: true,
@@ -117,7 +117,7 @@ import { ApiService } from '../services/api.service';
     </section>
   `
 })
-export class EventsComponent implements OnInit {
+export class EventsComponent extends PageState implements OnInit {
   readonly displayedColumns = ['name', 'website', 'count', 'actions'];
   readonly dataSource = new MatTableDataSource<EventRecord>([]);
   events: EventRecord[] = [];
@@ -127,10 +127,6 @@ export class EventsComponent implements OnInit {
   toEventId: number | null = null;
   editingEventId: number | null = null;
   editDraft = { name: '', website: '' };
-  saving = false;
-  error = '';
-  notice = '';
-
   @ViewChild(MatSort) set sort(sort: MatSort | undefined) {
     this.dataSource.sort = sort ?? null;
   }
@@ -143,7 +139,8 @@ export class EventsComponent implements OnInit {
     return this.dataSource.filteredData;
   }
 
-  constructor(private readonly api: ApiService, private readonly changeDetector: ChangeDetectorRef) {
+  constructor() {
+    super();
     this.dataSource.filterPredicate = (event, filter) =>
       `${event.name} ${event.website ?? ''}`.toLocaleLowerCase().includes(filter);
     this.dataSource.sortingDataAccessor = (event, column) => {
@@ -165,12 +162,9 @@ export class EventsComponent implements OnInit {
       next: events => {
         this.events = events;
         this.dataSource.data = events;
-        this.changeDetector.detectChanges();
+        this.refresh();
       },
-      error: error => {
-        this.showError(error);
-        this.changeDetector.detectChanges();
-      }
+      error: error => this.showError(error)
     });
   }
 
@@ -224,49 +218,55 @@ export class EventsComponent implements OnInit {
   }
 
   removeEvent(event: EventRecord): void {
-    if (event.count > 0 || !window.confirm(`Delete "${event.name}"?`)) return;
-    this.clearMessages();
-    this.api.deleteEvent(event.id).subscribe({
-      next: () => {
-        if (this.editingEventId === event.id) this.cancelEditing();
-        this.events = this.events.filter(item => item.id !== event.id);
-        this.dataSource.data = this.events;
-        this.notice = 'Event deleted.';
-        this.refresh();
-      },
-      error: error => this.showError(error)
+    if (event.count > 0) return;
+    this.confirmDialog.confirm({
+      title: 'Delete event?',
+      message: `Delete "${event.name}"?`,
+      confirmText: 'Delete'
+    }).subscribe(confirmed => {
+      if (!confirmed) return;
+      this.clearMessages();
+      this.api.deleteEvent(event.id).subscribe({
+        next: () => {
+          if (this.editingEventId === event.id) this.cancelEditing();
+          this.events = this.events.filter(item => item.id !== event.id);
+          this.dataSource.data = this.events;
+          this.notice = 'Event deleted.';
+          this.refresh();
+        },
+        error: error => this.showError(error)
+      });
     });
   }
 
   mergeEvents(): void {
-    if (!this.fromEventId || !this.toEventId || this.fromEventId === this.toEventId) return;
-    const source = this.events.find(event => event.id === this.fromEventId);
-    if (!source || !window.confirm(`Merge "${source.name}" into the selected event?`)) return;
-    this.clearMessages();
-    this.saving = true;
-    this.api.mergeEvents(this.fromEventId, this.toEventId).subscribe({
-      next: () => {
-        this.events = this.events.filter(event => event.id !== this.fromEventId);
-        this.dataSource.data = this.events;
-        this.fromEventId = null;
-        this.toEventId = null;
-        this.notice = 'Events merged.';
-        this.saving = false;
-        this.refresh();
-      },
-      error: error => this.showError(error)
+    const fromEventId = this.fromEventId;
+    const toEventId = this.toEventId;
+    if (!fromEventId || !toEventId || fromEventId === toEventId) return;
+    const source = this.events.find(event => event.id === fromEventId);
+    const target = this.events.find(event => event.id === toEventId);
+    if (!source || !target) return;
+    this.confirmDialog.confirm({
+      title: 'Merge events?',
+      message: `Merge "${source.name}" into "${target.name}"?`,
+      confirmText: 'Merge'
+    }).subscribe(confirmed => {
+      if (!confirmed) return;
+      this.clearMessages();
+      this.saving = true;
+      this.api.mergeEvents(fromEventId, toEventId).subscribe({
+        next: () => {
+          this.events = this.events.filter(event => event.id !== fromEventId);
+          this.dataSource.data = this.events;
+          this.fromEventId = null;
+          this.toEventId = null;
+          this.notice = 'Events merged.';
+          this.saving = false;
+          this.refresh();
+        },
+        error: error => this.showError(error)
+      });
     });
-  }
-
-  private showError(error: unknown): void {
-    this.error = this.api.errorMessage(error);
-    this.saving = false;
-    this.refresh();
-  }
-
-  private clearMessages(): void {
-    this.error = '';
-    this.notice = '';
   }
 
   applyFilter(query: string): void {
@@ -274,7 +274,4 @@ export class EventsComponent implements OnInit {
     this.dataSource.paginator?.firstPage();
   }
 
-  private refresh(): void {
-    this.changeDetector.detectChanges();
-  }
 }
