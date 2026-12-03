@@ -64,6 +64,7 @@ export interface RunnerOfMonthRecord {
   id?: number;
   winner_id?: number;
   runnerId?: number;
+  name?: string;
   category?: string;
 }
 

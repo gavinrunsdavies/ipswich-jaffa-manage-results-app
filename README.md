@@ -38,4 +38,15 @@ The static production site is written to `dist/angular22/browser/`.
 
 Authentication and results API requests use the production WordPress site.
 
-This checkout uses a static Angular build; deployment automation is not configured in this upgrade branch.
+## Deployment
+
+GitHub Actions deploys the static production build over FTP:
+
+- Pushes to `feature/**` deploy to the test site.
+- Pushes to `master` deploy to the live site.
+- Both workflows can also be started manually from the Actions tab.
+
+Each GitHub environment (`Test JAFFA` and `Live JAFFA`) must define the
+`FtpServerPassword` secret. The workflows install from `package-lock.json`,
+run lint, build the production app, and then upload `dist/angular22/browser/`.
+The build base href matches the WordPress plugin directory used by each site.

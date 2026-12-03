@@ -97,28 +97,28 @@ interface WinnerMonthView {
                   @if (editingWinnerKey === winnerKey(winner)) {
                     <input [name]="'girls' + winner.year + winner.month" list="female-runner-options" [(ngModel)]="winnerDraft.girls" placeholder="Type a name" [disabled]="saving">
                   } @else {
-                    <span class="table-value">{{ runnerName(winner.girls.runnerId) || '—' }}</span>
+                    <span class="table-value">{{ winnerName(winner.girls) || '—' }}</span>
                   }
                 </td>
                 <td>
                   @if (editingWinnerKey === winnerKey(winner)) {
                     <input [name]="'boys' + winner.year + winner.month" list="male-runner-options" [(ngModel)]="winnerDraft.boys" placeholder="Type a name" [disabled]="saving">
                   } @else {
-                    <span class="table-value">{{ runnerName(winner.boys.runnerId) || '—' }}</span>
+                    <span class="table-value">{{ winnerName(winner.boys) || '—' }}</span>
                   }
                 </td>
                 <td>
                   @if (editingWinnerKey === winnerKey(winner)) {
                     <input [name]="'ladies' + winner.year + winner.month" list="female-runner-options" [(ngModel)]="winnerDraft.ladies" placeholder="Type a name" [disabled]="saving">
                   } @else {
-                    <span class="table-value">{{ runnerName(winner.ladies.runnerId) || '—' }}</span>
+                    <span class="table-value">{{ winnerName(winner.ladies) || '—' }}</span>
                   }
                 </td>
                 <td>
                   @if (editingWinnerKey === winnerKey(winner)) {
                     <input [name]="'men' + winner.year + winner.month" list="male-runner-options" [(ngModel)]="winnerDraft.men" placeholder="Type a name" [disabled]="saving">
                   } @else {
-                    <span class="table-value">{{ runnerName(winner.men.runnerId) || '—' }}</span>
+                    <span class="table-value">{{ winnerName(winner.men) || '—' }}</span>
                   }
                 </td>
                 <td class="actions">
@@ -188,7 +188,7 @@ export class RunnerOfMonthComponent implements OnInit {
     const query = this.query.trim().toLocaleLowerCase();
     if (!query) return this.winners;
     return this.winners.filter(item => {
-      const text = `${item.year} ${this.monthName(item.month)} ${this.runnerName(item.girls.runnerId)} ${this.runnerName(item.boys.runnerId)} ${this.runnerName(item.ladies.runnerId)} ${this.runnerName(item.men.runnerId)}`;
+      const text = `${item.year} ${this.monthName(item.month)} ${this.winnerName(item.girls)} ${this.winnerName(item.boys)} ${this.winnerName(item.ladies)} ${this.winnerName(item.men)}`;
       return text.toLocaleLowerCase().includes(query);
     });
   }
@@ -238,10 +238,10 @@ export class RunnerOfMonthComponent implements OnInit {
     this.clearMessages();
     this.editingWinnerKey = this.winnerKey(winner);
     this.winnerDraft = {
-      girls: this.runnerName(winner.girls.runnerId),
-      boys: this.runnerName(winner.boys.runnerId),
-      ladies: this.runnerName(winner.ladies.runnerId),
-      men: this.runnerName(winner.men.runnerId)
+      girls: this.winnerName(winner.girls),
+      boys: this.winnerName(winner.boys),
+      ladies: this.winnerName(winner.ladies),
+      men: this.winnerName(winner.men)
     };
   }
 
@@ -328,6 +328,10 @@ export class RunnerOfMonthComponent implements OnInit {
   runnerName(id: number | null | undefined): string {
     const runnerId = Number(id);
     return id == null || !Number.isFinite(runnerId) ? '' : this.runnerNamesById.get(runnerId) ?? '';
+  }
+
+  winnerName(winner: RunnerOfMonthRecord): string {
+    return winner.name?.trim() || this.runnerName(winner.runnerId);
   }
 
   private findCategoryRunner(category: 'men' | 'women' | 'boys' | 'girls' | 'ladies', name: string): RunnerRecord | undefined {
