@@ -1,56 +1,41 @@
-# Ipswich-JAFFA-RC
+# Ipswich JAFFA Results Management
 
-AngularJS WebApp for administering the Ipswich JAFFA Running Club results.
+Angular application for administering Ipswich JAFFA Running Club results. This branch migrates the original Bower/AngularJS front end to Angular 22 while retaining its WordPress authentication and REST API workflows.
 
-#### Functionality
-This functionality is only accessible to valid Ipswich JAFFA Wordpress users with the right levels user role capabilities.
+## Requirements
 
-  * Results
-    * View
-	* Add
-    * Delete
-	* Edit -
-	  * Finish Position
-	  * Race Time
-	  * Team
-	  * Additional Information
-	  * Associated Event
-	  * Associated Race
-	* Search - by Event, From Date, To Date
-  * Events
-    * View
-    * Add
-    * Delete (only those with out results)
-	* Edit -
-	  * Name
-	  * Website URL	  
-	* Merge
-  * Races  
-    * View
-    * Add
-    * Delete (only those with out results)
-	* Edit -
-	  * Associated Event
-	  * Description
-	  * Course Type
-	  * Course Number
-	  * County	  
-      * Area
-	  * Country
-	  * Conditions
-	  * Venue
-	  * Grand Prix Status
-  * Meetings
-    * View
-	* Add 
-	* Associate and disassociate races
-  * Runners
-    * View
-    * Add
-    * Delete (only those with out results)
-	* Edit -
-	  * Name
-	  * Current Member Status  	
-  * Runner of the Month   
-    * Add
- 
+- Node.js 22.22.3 or newer on the Node 22 line (or a supported newer Node release)
+- npm 10 or newer
+
+## Development
+
+```sh
+npm ci
+npm start
+```
+
+The development server is available at `http://localhost:4200/`.
+
+## Build and lint
+
+```sh
+npm run build
+npm run build:production
+npm run lint
+```
+
+The static production site is written to `dist/angular22/browser/`.
+
+## Features
+
+- WordPress JWT login with a persistent session and authenticated REST requests
+- Event creation, editing, merging and deletion
+- Race management, including copy, inline updates and result-safe deletion
+- Meeting creation and race association
+- Runner management and membership status updates
+- Manual and CSV result entry, runner matching, search, editing and deletion
+- Runner of the Month declarations, winner updates and nomination emails
+
+Authentication and results API requests use the production WordPress site.
+
+This checkout uses a static Angular build; deployment automation is not configured in this upgrade branch.
