@@ -110,6 +110,51 @@ import { formatDate } from '../services/api.service';
         </div>
       </section>
 
+      @if (meetingId) {
+        <section class="panel">
+          <div class="panel-heading"><strong>Meeting report and featured image</strong></div>
+          <div class="panel-body">
+            @if (reportLoading) {
+              <p class="help" role="status">Loading saved meeting content…</p>
+            } @else {
+              <div class="form-grid">
+                <label>Report (HTML)
+                  <textarea name="meetingReport" [(ngModel)]="meetingReportDraft" rows="10" [disabled]="saving"
+                    placeholder="Generate a report or enter HTML"></textarea>
+                </label>
+                <div>
+                  <label>Featured image URL
+                    <input name="featuredImageUrl" [(ngModel)]="featuredImageDraft" type="url" [disabled]="saving"
+                      placeholder="https://…">
+                  </label>
+                  <label class="section-gap">Upload an image to WordPress
+                    <input name="featuredImageFile" type="file" accept="image/*"
+                      (change)="onFeaturedImageSelected($event)" [disabled]="saving">
+                  </label>
+                  <div class="form-actions section-gap">
+                    <button class="secondary" type="button" (click)="uploadFeaturedImage()"
+                      [disabled]="saving || !selectedImageFile">Upload image</button>
+                    @if (selectedImageFile) { <span class="help">{{ selectedImageFile.name }}</span> }
+                  </div>
+                  @if (featuredImageDraft) {
+                    <figure class="meeting-image-preview">
+                      <img [src]="featuredImageDraft" alt="Meeting featured image preview">
+                    </figure>
+                  }
+                </div>
+              </div>
+              <p class="help">Generate creates a draft for review. Save stores whichever report and image fields you changed.</p>
+              <div class="form-actions section-gap">
+                <button class="secondary" type="button" (click)="generateMeetingReport()"
+                  [disabled]="saving || !meetingId">Generate report</button>
+                <button class="primary" type="button" (click)="saveMeetingReport()"
+                  [disabled]="saving || !hasMeetingContentChanges">Save changes</button>
+              </div>
+            }
+          </div>
+        </section>
+      }
+
       <section class="two-column">
         <div class="panel">
           <div class="panel-heading"><strong>Races available</strong></div>
@@ -152,6 +197,18 @@ export class MeetingsComponent extends PageState implements OnInit {
   editingMeetingId: number | null = null;
   meetingDraft = { name: '', fromDate: '', toDate: '' };
   newMeeting: Partial<MeetingRecord> = {};
+  meetingReportDraft = '';
+  featuredImageDraft = '';
+  reportLoading = false;
+  selectedImageFile?: File;
+  private savedMeetingReport = '';
+  private savedFeaturedImage = '';
+
+  get hasMeetingContentChanges(): boolean {
+    return this.meetingReportDraft.trim() !== this.savedMeetingReport ||
+      this.featuredImageDraft.trim() !== this.savedFeaturedImage;
+  }
+
   get availableRaces(): RaceRecord[] {
     return this.races.filter(race => !race.meetingId || Number(race.meetingId) === 0);
   }
@@ -172,6 +229,7 @@ export class MeetingsComponent extends PageState implements OnInit {
     this.races = [];
     this.meetingRaces = [];
     this.meetingId = null;
+    this.resetMeetingContent();
     this.cancelEditing();
     this.newMeeting = {};
     if (!this.eventId) return;
@@ -213,8 +271,109 @@ export class MeetingsComponent extends PageState implements OnInit {
     if (!this.eventId) return;
     this.meetingId = meeting.id;
     this.meetingRaces = [];
+    this.resetMeetingContent();
+    this.reportLoading = true;
+    this.api.getMeetingDetails(meeting.id).subscribe({
+      next: response => {
+        if (this.meetingId !== meeting.id) return;
+        this.meetingReportDraft = response.meeting.report ?? '';
+        this.featuredImageDraft = response.meeting.image ?? '';
+        this.savedMeetingReport = this.meetingReportDraft.trim();
+        this.savedFeaturedImage = this.featuredImageDraft.trim();
+        this.reportLoading = false;
+        this.refresh();
+      },
+      error: error => {
+        if (this.meetingId !== meeting.id) return;
+        this.reportLoading = false;
+        this.showError(error);
+      }
+    });
     this.api.getMeetingRaces(this.eventId, meeting.id).subscribe({
       next: races => { this.meetingRaces = races ?? []; this.refresh(); },
+      error: error => this.showError(error)
+    });
+  }
+
+  generateMeetingReport(): void {
+    const meetingId = this.meetingId;
+    if (!meetingId || this.reportLoading) return;
+    this.clearMessages();
+    this.saving = true;
+    this.api.generateMeetingReport(meetingId).subscribe({
+      next: response => {
+        if (!response.success || !response.content) {
+          this.showError(new Error(response.error || 'The report generator returned no content.'));
+          return;
+        }
+        this.meetingReportDraft = response.content;
+        this.notice = 'Report generated. Review it before saving.';
+        this.saving = false;
+        this.refresh();
+      },
+      error: error => this.showError(error)
+    });
+  }
+
+  saveMeetingReport(): void {
+    const meetingId = this.meetingId;
+    if (!meetingId || this.reportLoading) return;
+    const report = this.meetingReportDraft.trim();
+    const featuredImage = this.featuredImageDraft.trim();
+    const updates: { report?: string; featuredImage?: string } = {};
+    if (report !== this.savedMeetingReport) {
+      if (!report) {
+        this.showError(new Error('A report cannot be cleared. Enter report content or restore the saved report.'));
+        return;
+      }
+      updates.report = report;
+    }
+    if (featuredImage !== this.savedFeaturedImage) updates.featuredImage = featuredImage;
+    if (!Object.keys(updates).length) return;
+
+    this.clearMessages();
+    this.saving = true;
+    this.api.saveMeetingReport(meetingId, updates).subscribe({
+      next: saved => {
+        this.meetingReportDraft = saved.meeting.report ?? this.meetingReportDraft;
+        this.featuredImageDraft = saved.meeting.image ?? this.featuredImageDraft;
+        this.savedMeetingReport = this.meetingReportDraft.trim();
+        this.savedFeaturedImage = this.featuredImageDraft.trim();
+        this.notice = 'Meeting content saved.';
+        this.saving = false;
+        this.refresh();
+      },
+      error: error => this.showError(error)
+    });
+  }
+
+  onFeaturedImageSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      this.selectedImageFile = undefined;
+      input.value = '';
+      this.showError(new Error('Choose an image file to upload.'));
+      return;
+    }
+    this.selectedImageFile = file;
+    this.clearMessages();
+  }
+
+  uploadFeaturedImage(): void {
+    const file = this.selectedImageFile;
+    if (!file) return;
+    this.clearMessages();
+    this.saving = true;
+    this.api.uploadWordPressMedia(file).subscribe({
+      next: media => {
+        this.featuredImageDraft = media.source_url;
+        this.selectedImageFile = undefined;
+        this.notice = 'Image uploaded to WordPress. Save changes to attach it to the meeting.';
+        this.saving = false;
+        this.refresh();
+      },
       error: error => this.showError(error)
     });
   }
@@ -312,6 +471,15 @@ export class MeetingsComponent extends PageState implements OnInit {
       },
       error: error => this.showError(error)
     });
+  }
+
+  private resetMeetingContent(): void {
+    this.meetingReportDraft = '';
+    this.featuredImageDraft = '';
+    this.savedMeetingReport = '';
+    this.savedFeaturedImage = '';
+    this.selectedImageFile = undefined;
+    this.reportLoading = false;
   }
 
 }

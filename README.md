@@ -32,7 +32,7 @@ The static production site is written to `dist/angular22/browser/`.
 - WordPress JWT login with a persistent session and authenticated REST requests
 - Event creation, editing, merging and deletion
 - Race management, including copy, inline updates and result-safe deletion
-- Meeting creation and race association
+- Meeting creation, race association, report generation and featured-image management
 - Runner management and membership status updates
 - Manual and CSV result entry, runner matching, search, editing and deletion
 - Runner of the Month declarations, winner updates and nomination emails

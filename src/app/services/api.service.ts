@@ -3,15 +3,19 @@ import { Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import {
   EventRecord,
+  MeetingDetailsResponse,
   MeetingRecord,
+  MeetingReportGenerationResponse,
   MonthlyWinners,
   RaceRecord,
   ResultRecord,
-  RunnerRecord
+  RunnerRecord,
+  WordPressMediaResponse
 } from '../models';
 import { normalizeRace, type ApiRaceRecord } from '../results-utils';
 
 export const WORDPRESS_API_ROOT = 'https://www.ipswichjaffa.org.uk/wp-json/';
+export const WORDPRESS_MEDIA_API_URL = `${WORDPRESS_API_ROOT}wp/v2/media`;
 export const API_BASE_URL = `${WORDPRESS_API_ROOT}ipswich-jaffa-api/`;
 
 @Injectable({ providedIn: 'root' })
@@ -45,6 +49,15 @@ export class ApiService {
     return this.http.get<ResultRecord[]>(`${this.apiUrl}results${query}`);
   }
   getMeetings(eventId: number): Observable<MeetingRecord[]> { return this.http.get<MeetingRecord[]>(`${this.apiUrl}events/${eventId}/meetings`); }
+  getMeetingDetails(meetingId: number): Observable<MeetingDetailsResponse> {
+    return this.http.get<MeetingDetailsResponse>(`${this.apiUrl}meetings/${meetingId}`);
+  }
+  generateMeetingReport(meetingId: number): Observable<MeetingReportGenerationResponse> {
+    return this.http.post<MeetingReportGenerationResponse>(`${this.apiUrl}meetings/${meetingId}/report/generate`, {});
+  }
+  saveMeetingReport(meetingId: number, report: { report?: string; featuredImage?: string }): Observable<MeetingDetailsResponse> {
+    return this.http.post<MeetingDetailsResponse>(`${this.apiUrl}meetings/${meetingId}/report`, report);
+  }
   getMeetingRaces(eventId: number, meetingId: number): Observable<RaceRecord[]> {
     return this.http.get<ApiRaceRecord[]>(`${this.apiUrl}events/${eventId}/meetings/${meetingId}/races`).pipe(
       map(races => races.map(normalizeRace))
@@ -74,6 +87,15 @@ export class ApiService {
   deleteMeeting(eventId: number, meetingId: number): Observable<unknown> { return this.http.delete(`${this.apiUrl}events/${eventId}/meetings/${meetingId}`); }
   updateMeeting(eventId: number, meetingId: number, field: string, value: unknown): Observable<unknown> {
     return this.http.patch(`${this.apiUrl}events/${eventId}/meetings/${meetingId}`, { field, value });
+  }
+  uploadWordPressMedia(file: File): Observable<WordPressMediaResponse> {
+    const filename = file.name.replace(/["\\\r\n]/g, '_');
+    return this.http.post<WordPressMediaResponse>(WORDPRESS_MEDIA_API_URL, file, {
+      headers: {
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Content-Type': file.type || 'application/octet-stream'
+      }
+    });
   }
 
   saveResult(result: Partial<ResultRecord>): Observable<ResultRecord> { return this.http.post<ResultRecord>(`${this.apiUrl}results`, { result }); }

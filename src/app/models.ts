@@ -43,6 +43,26 @@ export interface MeetingRecord {
   toDate: string;
 }
 
+export interface MeetingReportRecord {
+  id: number;
+  report?: string | null;
+  image?: string | null;
+}
+
+export interface MeetingDetailsResponse {
+  meeting: MeetingReportRecord;
+}
+
+export interface MeetingReportGenerationResponse {
+  success: boolean;
+  content?: string;
+  error?: string;
+}
+
+export interface WordPressMediaResponse {
+  source_url: string;
+}
+
 export interface ResultRecord {
   id: number;
   eventId: number;
