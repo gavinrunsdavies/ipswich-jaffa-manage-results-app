@@ -22,6 +22,11 @@ export const routes: Routes = [
     canActivate: [authGuard]
   },
   {
+    path: 'volunteers',
+    loadComponent: () => import('./pages/volunteers.component').then(module => module.VolunteersComponent),
+    canActivate: [authGuard]
+  },
+  {
     path: 'results',
     loadComponent: () => import('./pages/results.component').then(module => module.ResultsComponent),
     canActivate: [authGuard]

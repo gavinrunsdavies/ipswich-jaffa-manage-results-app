@@ -108,3 +108,21 @@ export interface CountryRecord {
   code: string;
   name: string;
 }
+
+export interface VolunteerRoleRecord {
+  id: number;
+  role: string;
+}
+
+export interface VolunteerAssignment {
+  meetingId: number;
+  runnerId: number;
+  volunteerRoleId: number;
+}
+
+export interface MeetingVolunteerRecord {
+  runner_id: string;
+  runner_name: string;
+  volunteer_role_id: string;
+  volunteer_role_name: string;
+}

@@ -5,11 +5,14 @@ import {
   EventRecord,
   MeetingDetailsResponse,
   MeetingRecord,
+  MeetingVolunteerRecord,
   MeetingReportGenerationResponse,
   MonthlyWinners,
   RaceRecord,
   ResultRecord,
   RunnerRecord,
+  VolunteerAssignment,
+  VolunteerRoleRecord,
   WordPressMediaResponse
 } from '../models';
 import { normalizeRace, type ApiRaceRecord } from '../results-utils';
@@ -108,6 +111,25 @@ export class ApiService {
     return this.http.post<string[][]>(`${this.apiV3Url}results/load`, form, {
       headers: { 'Process-Data': 'false' }
     });
+  }
+
+  getVolunteerRoles(): Observable<VolunteerRoleRecord[]> {
+    return this.http.get<VolunteerRoleRecord[]>(`${this.apiUrl}volunteer-roles`);
+  }
+  getMeetingVolunteers(meetingId: number): Observable<MeetingVolunteerRecord[]> {
+    return this.http.get<MeetingVolunteerRecord[]>(`${this.apiUrl}volunteers/${meetingId}`);
+  }
+  deleteMeetingVolunteer(meetingId: number, runnerId: number): Observable<unknown> {
+    return this.http.delete(`${this.apiUrl}volunteers/${meetingId}/${runnerId}`);
+  }
+  updateVolunteerRole(id: number, field: string, value: unknown): Observable<unknown> {
+    return this.http.patch(`${this.apiUrl}volunteer-roles/${id}`, { field, value });
+  }
+  saveVolunteerRole(role: string): Observable<unknown> {
+    return this.http.post(`${this.apiUrl}volunteer-roles`, { volunteerRole: { role } });
+  }
+  saveVolunteerAssignments(volunteerAssignments: VolunteerAssignment[]): Observable<unknown> {
+    return this.http.post(`${this.apiUrl}volunteers/bulk`, { volunteerAssignments });
   }
 
   saveRunnerWinners(winners: unknown): Observable<unknown> { return this.http.post(`${this.apiUrl}runnerofthemonth`, { winners }); }

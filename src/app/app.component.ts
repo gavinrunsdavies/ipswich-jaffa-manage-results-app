@@ -15,6 +15,7 @@ import { AuthService } from './services/auth.service';
           <a routerLink="/events" routerLinkActive="active">Events</a>
           <a routerLink="/races" routerLinkActive="active">Races</a>
           <a routerLink="/meetings" routerLinkActive="active">Meetings</a>
+          <a routerLink="/volunteers" routerLinkActive="active">Volunteers</a>
           <a routerLink="/runners" routerLinkActive="active">Runners</a>
           <a routerLink="/results" routerLinkActive="active">Results</a>
           <a routerLink="/rotm" routerLinkActive="active">Runner of the Month</a>
